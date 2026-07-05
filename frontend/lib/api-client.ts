@@ -21,12 +21,12 @@ apiClient.interceptors.request.use((config) => {
   }
 
   const companyId = useCompanyStore.getState().activeCompany?.id;
-  if (companyId) {
+  if (companyId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(companyId)) {
     config.headers["X-Company-ID"] = companyId;
   }
 
   const fyId = useCompanyStore.getState().activeFY?.id;
-  if (fyId) {
+  if (fyId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fyId)) {
     config.headers["X-Financial-Year-ID"] = fyId;
   }
 
@@ -60,7 +60,17 @@ apiClient.interceptors.response.use(
     }
 
     // Standardized error extraction
-    const message = error.response?.data?.message || "An unexpected error occurred";
+    const message = error.response?.data?.message || error.response?.data?.detail || "An unexpected error occurred";
+
+    // Handle invalid company/FY (likely due to DB reset or session expiration)
+    if (message === "Invalid company ID" || message === "Invalid financial year ID") {
+      useCompanyStore.setState({ activeCompany: null, activeFY: null });
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem("company-storage");
+        window.location.href = "/company/select";
+      }
+    }
+
     return Promise.reject(new Error(message));
   }
 );
