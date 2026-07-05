@@ -36,6 +36,8 @@ export default function StockSummaryPage() {
       </div>
     );
   }
+
+  return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div className="flex items-center gap-4">
