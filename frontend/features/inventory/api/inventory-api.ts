@@ -54,6 +54,7 @@ export interface StockTransfer {
   to_warehouse_id: string;
   status: string;
   notes?: string;
+  voucher_id?: string;
   items: {
     id: string;
     stock_item_id: string;

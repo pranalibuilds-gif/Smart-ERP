@@ -47,7 +47,7 @@ export default function BankingDashboardPage() {
         ) : accounts.map((acc) => (
           <Card key={acc.id} className="group border-none shadow-sm ring-1 ring-slate-200 hover:ring-blue-500 hover:shadow-xl transition-all duration-300 overflow-hidden">
             <CardHeader className="bg-slate-50/50 border-b flex flex-row items-center justify-between py-4">
-               <Badge variant="outline" className="bg-white text-slate-500 border-slate-200 font-bold text-[10px] tracking-widest">{acc.account_type}</Badge>
+               <Badge variant="outline" className="bg-white text-slate-500 border-slate-200 font-bold text-[10px] tracking-widest">{acc.account_type || "CURRENT"}</Badge>
                <Landmark className="h-4 w-4 text-slate-300 group-hover:text-blue-500 transition-colors" />
             </CardHeader>
             <CardContent className="pt-6">
@@ -58,7 +58,7 @@ export default function BankingDashboardPage() {
                   </div>
                   <div className="text-right">
                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Available Balance</p>
-                     <p className="text-xl font-bold text-slate-900 font-mono">₹{acc.current_balance.toLocaleString()}</p>
+                     <p className="text-xl font-bold text-slate-900 font-mono">₹{(acc.current_balance || 0).toLocaleString()}</p>
                   </div>
                </div>
 

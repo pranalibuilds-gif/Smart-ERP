@@ -10,15 +10,15 @@ import { Settings, Calendar, Lock, Unlock, ArrowRight, CheckCircle2, AlertCircle
 import { cn } from "@/lib/utils";
 
 export default function FinancialYearsPage() {
-  const { currentCompany } = useCompanyStore();
+  const { activeCompany } = useCompanyStore();
   const [years, setYears] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchYears = async () => {
-    if (!currentCompany) return;
+    if (!activeCompany) return;
     setLoading(true);
     try {
-      const res = await apiClient.get(`/api/v1/companies/${currentCompany.id}/financial-years`);
+      const res = await apiClient.get(`/api/v1/companies/${activeCompany.id}/financial-years`);
       setYears(res.data.data);
     } catch (err) {
       console.error(err);
@@ -29,13 +29,13 @@ export default function FinancialYearsPage() {
 
   useEffect(() => {
     fetchYears();
-  }, [currentCompany]);
+  }, [activeCompany]);
 
   const handleClose = async (id: string) => {
     if (!confirm("Are you sure you want to close this financial year? This will carry forward balances to the next year and lock this period permanently.")) return;
 
     try {
-      await apiClient.post(`/api/v1/companies/${currentCompany?.id}/financial-years/${id}/close`);
+      await apiClient.post(`/api/v1/companies/${activeCompany?.id}/financial-years/${id}/close`);
       alert("Financial year closed and next year created successfully!");
       fetchYears();
     } catch (err: any) {
@@ -43,7 +43,7 @@ export default function FinancialYearsPage() {
     }
   };
 
-  if (!currentCompany) return <div className="p-8">Please select a company first</div>;
+  if (!activeCompany) return <div className="p-8">Please select a company first</div>;
 
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-8">
@@ -53,7 +53,7 @@ export default function FinancialYearsPage() {
          </div>
          <div>
             <h1 className="text-3xl font-bold tracking-tight text-slate-900">Financial Periods</h1>
-            <p className="text-slate-500 mt-1">Manage reporting cycles and year-end closing for {currentCompany.name}</p>
+            <p className="text-slate-500 mt-1">Manage reporting cycles and year-end closing for {activeCompany.name}</p>
          </div>
       </div>
 

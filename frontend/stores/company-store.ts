@@ -12,6 +12,7 @@ export interface Company {
   address?: string;
   state?: string;
   country: string;
+  gst_number?: string;
 }
 
 export interface FinancialYear {

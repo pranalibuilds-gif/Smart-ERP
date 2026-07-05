@@ -7,9 +7,10 @@ export const invoiceItemSchema = z.object({
   item_code: z.string().optional(),
   unit_name: z.string().optional(),
   hsn_code: z.string().optional(),
-  quantity: z.coerce.number().gt(0, "Quantity must be positive"),
-  rate: z.coerce.number().min(0),
-  tax_rate: z.coerce.number().min(0).default(0),
+  warehouse_id: z.string().uuid("Invalid warehouse").optional(),
+  quantity: z.number().gt(0, "Quantity must be positive"),
+  rate: z.number().min(0),
+  tax_rate: z.number().min(0),
 });
 
 export const invoiceSchema = z.object({

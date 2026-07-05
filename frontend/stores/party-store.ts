@@ -5,9 +5,12 @@ export interface Party {
   id: string;
   name: string;
   display_name?: string;
+  legal_name?: string;
   mobile?: string;
+  phone?: string;
   email?: string;
   gstin?: string;
+  gst_number?: string;
   pan?: string;
   address?: string;
   credit_limit: number;

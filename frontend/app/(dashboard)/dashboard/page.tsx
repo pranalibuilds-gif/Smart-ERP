@@ -206,7 +206,7 @@ export default function DashboardPage() {
                    contentStyle={{borderRadius: '16px', border: 'none', boxShadow: '0 25px 50px -12px rgb(0 0 0 / 0.1)', padding: '15px'}}
                    itemStyle={{fontWeight: '900', textTransform: 'uppercase', fontSize: '10px'}}
                  />
-                 <Area type="monotone" dataKey="sales" stroke="#2563eb" strokeWidth={4} fillOpacity={1} fill="url(#colorSales)" dot={{r: 4, fill: '#2563eb', strokeWidth: 2, stroke: '#fff'}} activeDot={{r: 7, shadow: '0 0 10px #2563eb'}} />
+                 <Area type="monotone" dataKey="sales" stroke="#2563eb" strokeWidth={4} fillOpacity={1} fill="url(#colorSales)" dot={{r: 4, fill: '#2563eb', strokeWidth: 2, stroke: '#fff'}} activeDot={{r: 7}} />
                </AreaChart>
              </ResponsiveContainer>
           </CardContent>
@@ -311,7 +311,7 @@ export default function DashboardPage() {
                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: '800', fill: '#94a3b8'}} />
                     <YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: '800', fill: '#94a3b8'}} />
                     <Tooltip cursor={{fill: '#f8fafc'}} contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'}} />
-                    <Bar dataKey="sales" fill="#2563eb" radius={[6, 6, 0, 0]} barSize={32} shadow="0 10px 15px #2563eb" />
+                    <Bar dataKey="sales" fill="#2563eb" radius={[6, 6, 0, 0]} barSize={32} />
                   </BarChart>
                </ResponsiveContainer>
             </CardContent>

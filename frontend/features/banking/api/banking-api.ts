@@ -10,6 +10,8 @@ export interface BankAccount {
   bank_name: string;
   ifsc_code?: string;
   is_active: boolean;
+  account_type?: string;
+  current_balance?: number;
 }
 
 export const listBankAccounts = async (): Promise<BankAccount[]> => {

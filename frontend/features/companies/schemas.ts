@@ -7,7 +7,7 @@ export const companyCreateSchema = z.object({
   phone: z.string().optional(),
   address: z.string().optional(),
   state: z.string().optional(),
-  country: z.string().default("India"),
+  country: z.string(),
   gst_number: z.string().optional(),
   financial_year_start: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date",

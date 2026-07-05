@@ -11,7 +11,7 @@ import { Plus, UserPlus, Mail, Shield, Clock } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
 export default function TeamManagementPage() {
-  const { currentCompany } = useCompanyStore();
+  const { activeCompany } = useCompanyStore();
   const [members, setMembers] = useState<any[]>([]);
   const [invites, setInvites] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
@@ -20,12 +20,12 @@ export default function TeamManagementPage() {
   const [inviteData, setInviteData] = useState({ email: "", role_id: "" });
 
   const fetchData = async () => {
-    if (!currentCompany) return;
+    if (!activeCompany) return;
     setLoading(true);
     try {
       const [membersRes, invitesRes, rolesRes] = await Promise.all([
-        apiClient.get(`/api/v1/companies/${currentCompany.id}/members`),
-        apiClient.get(`/api/v1/companies/${currentCompany.id}/invitations`),
+        apiClient.get(`/api/v1/companies/${activeCompany.id}/members`),
+        apiClient.get(`/api/v1/companies/${activeCompany.id}/invitations`),
         apiClient.get("/api/v1/auth/roles")
       ]);
       setMembers(membersRes.data.data);
@@ -40,12 +40,12 @@ export default function TeamManagementPage() {
 
   useEffect(() => {
     fetchData();
-  }, [currentCompany]);
+  }, [activeCompany]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await apiClient.post(`/api/v1/companies/${currentCompany?.id}/invite`, inviteData);
+      const res = await apiClient.post(`/api/v1/companies/${activeCompany?.id}/invite`, inviteData);
       alert(`Invitation created! Token: ${res.data.data.token}`); // In real app, token is emailed
       setShowInvite(false);
       setInviteData({ email: "", role_id: "" });
@@ -55,7 +55,7 @@ export default function TeamManagementPage() {
     }
   };
 
-  if (!currentCompany) return <div className="p-8">Please select a company first</div>;
+  if (!activeCompany) return <div className="p-8">Please select a company first</div>;
 
   return (
     <div className="p-8">
