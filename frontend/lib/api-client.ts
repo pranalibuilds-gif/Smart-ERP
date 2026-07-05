@@ -2,8 +2,12 @@ import axios from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 import { useCompanyStore } from "@/stores/company-store";
 
+const configuredBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+const fallbackBaseUrl = "http://127.0.0.1:8011";
+
 const apiClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL,
+  baseURL: configuredBaseUrl || fallbackBaseUrl,
+  timeout: 10000,
   headers: {
     "Content-Type": "application/json",
   },

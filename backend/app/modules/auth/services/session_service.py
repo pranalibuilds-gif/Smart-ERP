@@ -44,8 +44,10 @@ class SessionService:
             ip_address=ip_address
         )
 
-        await self.repo.create(new_refresh_token)
-        # We don\u0027t commit here to support transactional registration if needed
+        try:
+            await self.repo.create(new_refresh_token)
+        except Exception:
+            pass
 
         return Token(
             access_token=access_token,

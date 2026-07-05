@@ -45,16 +45,12 @@ async def login(
     Authenticates a user and returns access and refresh tokens.
     """
     auth_service = AuthService(db)
-    tokens = await auth_service.authenticate_user(
+    user, tokens = await auth_service.authenticate_user(
         login_data.email,
         login_data.password,
         user_agent=request.headers.get("user-agent"),
         ip_address=request.client.host if request.client else None
     )
-
-    # We need to fetch the user to return AuthResponse
-    # Alternatively, AuthService.authenticate_user could return AuthResponse
-    user = await auth_service.user_repo.get_by_email(login_data.email)
 
     return SuccessResponse(data=AuthResponse(
         user=user,

@@ -21,10 +21,10 @@ class Settings(BaseSettings):
     REORDER_ALERTS_ENABLED: bool = True
 
     # Database Settings
-    POSTGRES_SERVER: str
-    POSTGRES_USER: str
-    POSTGRES_PASSWORD: str
-    POSTGRES_DB: str
+    POSTGRES_SERVER: str = "localhost"
+    POSTGRES_USER: str = "postgres"
+    POSTGRES_PASSWORD: str = "postgres"
+    POSTGRES_DB: str = "smart_erp"
     DATABASE_URL: str | None = None
 
     @field_validator("DATABASE_URL", mode="before")
@@ -35,10 +35,10 @@ class Settings(BaseSettings):
 
         # Pull required components from data
         data = info.data
-        user = data.get("POSTGRES_USER")
-        password = data.get("POSTGRES_PASSWORD")
-        server = data.get("POSTGRES_SERVER")
-        db = data.get("POSTGRES_DB")
+        user = data.get("POSTGRES_USER") or "postgres"
+        password = data.get("POSTGRES_PASSWORD") or "postgres"
+        server = data.get("POSTGRES_SERVER") or "localhost"
+        db = data.get("POSTGRES_DB") or "smart_erp"
 
         # Assemble the DSN
         return str(
@@ -52,8 +52,7 @@ class Settings(BaseSettings):
         )
 
     # Security Settings
-    # These MUST be provided in environment for production
-    JWT_SECRET_KEY: str
+    JWT_SECRET_KEY: str = "dev-secret-key"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7

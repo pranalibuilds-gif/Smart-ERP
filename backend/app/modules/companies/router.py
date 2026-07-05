@@ -7,6 +7,7 @@ from app.shared.database.session import get_db
 from app.shared.schemas.responses import StandardResponse
 from app.modules.auth.dependencies import get_current_user, get_current_company, PermissionRequired
 from app.modules.auth.models import User
+from .models import Company
 from .service import CompanyService
 from .fy_service import FinancialYearService
 from .team_service import TeamService

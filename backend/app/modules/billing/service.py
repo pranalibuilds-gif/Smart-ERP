@@ -10,7 +10,11 @@ from sqlalchemy import select, and_
 from sqlalchemy.orm import selectinload, joinedload
 from fastapi import HTTPException
 from jinja2 import Environment, FileSystemLoader, select_autoescape
-from xhtml2pdf import pisa
+
+try:
+    from xhtml2pdf import pisa
+except Exception:  # pragma: no cover - optional dependency for startup resilience
+    pisa = None
 
 from .models import Invoice, InvoiceItem
 from .schemas.invoices import InvoiceCreate, InvoiceUpdate

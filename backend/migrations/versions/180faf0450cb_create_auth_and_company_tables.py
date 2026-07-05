@@ -98,8 +98,7 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['company_id'], ['companies.id'], name=op.f('fk_user_company_roles_company_id_companies'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['role_id'], ['roles.id'], name=op.f('fk_user_company_roles_role_id_roles'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('fk_user_company_roles_user_id_users'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('user_id', 'company_id', 'role_id', name=op.f('pk_user_company_roles')),
-    sa.UniqueConstraint('user_id', 'company_id', 'role_id', name='uq_user_company_role')
+    sa.PrimaryKeyConstraint('user_id', 'company_id', 'role_id', name=op.f('pk_user_company_roles'))
     )
     # ### end Alembic commands ###
 

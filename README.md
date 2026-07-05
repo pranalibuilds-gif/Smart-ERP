@@ -5,9 +5,9 @@ A professional, modular, keyboard-first ERP system for small to medium businesse
 ## Architecture Overview
 
 ### Tech Stack
-- **Backend**: FastAPI (Python 3.11+), SQLAlchemy 2.0 (Async), PostgreSQL, Pydantic v2.
-- **Frontend**: Next.js 14 (App Router), Tailwind CSS, Shadcn UI, Zustand.
-- **Deployment**: Docker, GitHub Actions (CI).
+- **Backend**: FastAPI (Python 3.12+), SQLAlchemy 2.0 (Async), PostgreSQL, Pydantic v2.
+- **Frontend**: Next.js 15 (App Router), Tailwind CSS, Shadcn UI, Zustand.
+- **Database**: PostgreSQL (Mandatory)
 
 ### Core Design Principles
 1. **Multi-Tenancy**: Mandatory `X-Company-ID` and `X-Financial-Year-ID` headers for all requests. Strict logical isolation between companies.
@@ -16,8 +16,54 @@ A professional, modular, keyboard-first ERP system for small to medium businesse
 4. **Weighted Average Cost (WAC)**: Real-time inventory valuation synchronized with accounting.
 5. **Traceability**: Append-only Audit Log with JSON snapshots of all state changes.
 
-## Module Structure
+## Getting Started
 
+### Prerequisites
+- Node.js 20+
+- Python 3.12+
+- PostgreSQL 15+
+
+### Quick Start (Windows)
+I've included batch files to start the servers quickly:
+1. **Start Backend**: Run `backend/run_backend.bat`
+2. **Start Frontend**: Run `frontend/run_frontend.bat`
+
+### Manual Setup
+
+1. **Setup Database**:
+   - Create a database named `smarterp` in PostgreSQL.
+   - Update `backend/.env` with your credentials.
+
+2. **Setup Backend**:
+   ```bash
+   cd backend
+   # Install dependencies (using uv or pip)
+   uv sync
+   # Run migrations
+   uv run alembic upgrade head
+   # Seed realistic demo data
+   uv run python seed_demo_data.py
+   # Start server
+   uv run uvicorn app.main:app --reload
+   ```
+
+3. **Setup Frontend**:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+## Demo Credentials
+To explore the system with a pre-populated realistic dataset (Apex Industrial Solutions Pvt. Ltd.):
+
+| Email | Password | Role |
+| :--- | :--- | :--- |
+| `rajesh@apex.io` | `Password123` | Owner (Full Access) |
+| `amit@apex.io` | `Password123` | Accountant |
+| `demo@smarterp.io` | `Password123` | Viewer |
+
+## Module Structure
 - `app/modules/auth`: Identity, JWT sessions with rotation, and contextual RBAC.
 - `app/modules/companies`: Multi-company management and Financial Year lifecycle.
 - `app/modules/masters`: Accounting groups, Ledgers, Units, and Stock Items.
@@ -29,37 +75,6 @@ A professional, modular, keyboard-first ERP system for small to medium businesse
 - `app/modules/audit`: Permanent change tracking.
 - `app/modules/notifications`: Internal event-driven alert system.
 - `app/modules/search`: High-performance universal search index.
-
-## Getting Started
-
-### Prerequisites
-- Docker & Docker Compose
-- Node.js 20+
-- Python 3.11+
-
-### Local Development
-
-1. **Setup Backend**:
-   ```bash
-   cd backend
-   uv sync
-   # Set environment variables in .env
-   uv run alembic upgrade head
-   uv run uvicorn app.main:app --reload
-   ```
-
-2. **Setup Frontend**:
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-
-### Running Tests
-```bash
-cd backend
-uv run pytest
-```
 
 ## License
 Proprietary. All rights reserved.

@@ -27,7 +27,6 @@ def upgrade() -> None:
 
     # 2. Adjust user_company_roles Primary Key
     # First drop constraints that rely on role_id being in PK/Unique
-    op.drop_constraint('uq_user_company_role', 'user_company_roles', type_='unique')
     op.drop_constraint('pk_user_company_roles', 'user_company_roles', type_='primary')
 
     # Add the new PRIMARY KEY
