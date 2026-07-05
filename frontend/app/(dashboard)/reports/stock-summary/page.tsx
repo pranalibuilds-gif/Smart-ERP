@@ -22,7 +22,20 @@ export default function StockSummaryPage() {
 
   if (loading) return <div className="p-8 flex justify-center items-center h-96 text-slate-400">Loading Inventory Report...</div>;
 
-  return (
+  if (!data || !data.items) {
+    return (
+      <div className="p-8 flex flex-col justify-center items-center h-96 text-slate-400 space-y-4">
+        <Package className="h-12 w-12 opacity-20" />
+        <div>
+          <h3 className="text-lg font-bold text-slate-600">No Inventory Data</h3>
+          <p className="text-sm">We couldn't find any stock items or the report failed to load.</p>
+        </div>
+        <Button onClick={() => window.location.reload()} variant="outline" size="sm">
+          Refresh Report
+        </Button>
+      </div>
+    );
+  }
     <div className="p-8 max-w-7xl mx-auto space-y-8">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div className="flex items-center gap-4">
