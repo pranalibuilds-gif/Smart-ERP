@@ -1,25 +1,16 @@
-# IDEs
-.idea/
-.vscode/
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-backend/.venv/
-env/
-venv/
 .env
+.env.local
+*.env
+!*.env.example
 
-# Logs
-*.log
-backend/errors.log
-
-# Node (Future)
 node_modules/
 .next/
-dist/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
 
-# System
-.DS_Store
-Thumbs.db
+postgres-data/
+*.log

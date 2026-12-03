@@ -1,43 +1,73 @@
-from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.api.v1.auth import router as auth_router
+from app.api.v1.companies import router as companies_router
+from app.api.v1.exports import router as exports_router
+from app.api.v1.inventory import router as inventory_router
+from app.api.v1.masters import router as masters_router
+from app.api.v1.reports import router as reports_router
+from app.api.v1.vouchers import router as vouchers_router
+from app.core.database import SessionLocal
 from app.core.config import settings
-from app.core.logging_config import logger
-from app.core.exceptions import setup_exception_handlers
-from app.api.v1.router import api_v1_router
+from app.core.exceptions import AppError
 
-@asynccontextmanager
-async def lifespan(application: FastAPI):
-    # Startup logic
-    logger.info("Application starting up...")
-    yield
-    # Shutdown logic
-    logger.info("Application shutting down...")
+app = FastAPI(title="SmartERP API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip()
+        for origin in settings.cors_origins.split(",")
+        if origin.strip()
+    ],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Company-ID"],
+)
 
-def create_application() -> FastAPI:
-    application = FastAPI(
-        title=settings.PROJECT_NAME,
-        debug=settings.APP_DEBUG,
-        version="0.1.0",
-        lifespan=lifespan
+
+@app.exception_handler(AppError)
+async def app_error_handler(_request, exc: AppError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(_request, exc: RequestValidationError):
+    errors = [
+        {
+            "loc": error.get("loc", ()),
+            "msg": error.get("msg", "Invalid value"),
+            "type": error.get("type", "value_error"),
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=422,
+        content=jsonable_encoder({"detail": errors}),
     )
 
-    # Set up CORS
-    if settings.BACKEND_CORS_ORIGINS:
-        application.add_middleware(
-            CORSMiddleware,
-            allow_origins=[str(origin) for origin in settings.BACKEND_CORS_ORIGINS],
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
 
-    # Set up exception handlers
-    setup_exception_handlers(application)
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(_request, exc: StarletteHTTPException):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
-    # Include routers
-    application.include_router(api_v1_router, prefix=settings.API_V1_STR)
 
-    return application
+@app.get("/health")
+def health() -> dict[str, str]:
+    with SessionLocal() as session:
+        session.execute(text("SELECT 1"))
+    return {"status": "ok", "database": "connected"}
 
-app = create_application()
+
+app.include_router(auth_router, prefix="/api/v1")
+app.include_router(companies_router, prefix="/api/v1")
+app.include_router(masters_router, prefix="/api/v1")
+app.include_router(inventory_router, prefix="/api/v1")
+app.include_router(vouchers_router, prefix="/api/v1")
+app.include_router(reports_router, prefix="/api/v1")
+app.include_router(exports_router, prefix="/api/v1")

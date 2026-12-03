@@ -1,36 +1,31 @@
 [project]
-name = "backend"
+name = "smarterp"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
+description = "SmartERP MVP backend"
 requires-python = ">=3.12"
 dependencies = [
-    "alembic>=1.18.4",
-    "asyncpg>=0.31.0",
-    "bcrypt==3.2.0",
-    "fastapi>=0.138.0",
-    "jinja2>=3.1.6",
-    "openpyxl>=3.1.5",
-    "passlib[bcrypt]>=1.7.4",
-    "pydantic-settings>=2.14.2",
-    "pydantic[email]>=2.13.4",
-    "python-jose[cryptography]>=3.5.0",
-    "python-multipart>=0.0.32",
-    "python-slugify>=8.0.4",
-    "sqlalchemy[asyncio]>=2.0.51",
-    "uvicorn[standard]>=0.49.0",
-    "xhtml2pdf>=0.2.17",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "pwdlib[bcrypt]>=0.2",
+    "pyjwt>=2.10",
+    "email-validator>=2.2",
+    "reportlab>=4.2",
+    "openpyxl>=3.1",
+    "pytest>=8.3",
+    "httpx>=0.28",
 ]
 
-[dependency-groups]
-dev = [
-    "httpx>=0.28.1",
-    "pytest>=9.1.1",
-    "pytest-asyncio>=1.4.0",
-]
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
 
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
-asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
-python_files = ["test_*.py"]

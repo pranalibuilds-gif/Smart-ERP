@@ -1,0 +1,124 @@
+from datetime import date
+from io import BytesIO
+from urllib.parse import quote
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_company
+from app.core.database import get_db
+from app.core.exceptions import BusinessRuleError, NotFoundError
+from app.documents.excel_export import generate_report_excel
+from app.documents.pdf_invoice import generate_invoice_pdf
+from app.models.company import Company
+from app.models.voucher import Voucher, VoucherType
+from app.schemas.exports import InvoiceEmailRequest, InvoiceEmailResponse
+from app.schemas.reports import (
+    BalanceSheetResponse,
+    ProfitAndLossResponse,
+    ReportType,
+    StockSummaryResponse,
+    TrialBalanceResponse,
+)
+from app.services import report_service
+from app.services.email_service import EmailService, get_email_service
+
+
+router = APIRouter(prefix="/exports", tags=["exports"])
+XLSX_MEDIA_TYPE = (
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+)
+
+
+@router.get("/invoices/{voucher_id}/pdf")
+def invoice_pdf(
+    voucher_id: UUID,
+    company: Company = Depends(get_current_company),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    voucher = db.scalar(
+        select(Voucher).where(
+            Voucher.id == voucher_id,
+            Voucher.company_id == company.id,
+        )
+    )
+    if voucher is None:
+        raise NotFoundError("Voucher not found")
+    pdf_bytes = generate_invoice_pdf(db, company, voucher.id)
+    filename = f"{quote(voucher.voucher_number, safe='-_.')}.pdf"
+    return StreamingResponse(
+        BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/reports/{report_type}/excel")
+def report_excel(
+    report_type: ReportType,
+    as_of_date: date | None = None,
+    company: Company = Depends(get_current_company),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    if report_type == ReportType.TRIAL_BALANCE:
+        report: (
+            TrialBalanceResponse
+            | ProfitAndLossResponse
+            | BalanceSheetResponse
+            | StockSummaryResponse
+        ) = report_service.get_trial_balance(db, company, as_of_date)
+    elif report_type == ReportType.PROFIT_LOSS:
+        report = report_service.get_profit_and_loss(db, company, as_of_date)
+    elif report_type == ReportType.BALANCE_SHEET:
+        report = report_service.get_balance_sheet(db, company, as_of_date)
+    else:
+        report = report_service.get_stock_summary(db, company, as_of_date)
+    workbook_bytes = generate_report_excel(report_type, report)
+    filename = f"{report_type.value}-{report.as_of_date.isoformat()}.xlsx"
+    return StreamingResponse(
+        BytesIO(workbook_bytes),
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post(
+    "/invoices/{voucher_id}/email",
+    response_model=InvoiceEmailResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def email_invoice(
+    voucher_id: UUID,
+    payload: InvoiceEmailRequest,
+    company: Company = Depends(get_current_company),
+    db: Session = Depends(get_db),
+    email_service: EmailService = Depends(get_email_service),
+) -> InvoiceEmailResponse:
+    voucher = db.scalar(
+        select(Voucher).where(
+            Voucher.id == voucher_id,
+            Voucher.company_id == company.id,
+        )
+    )
+    if voucher is None:
+        raise NotFoundError("Voucher not found")
+    if voucher.voucher_type not in {VoucherType.SALES, VoucherType.CREDIT_NOTE}:
+        raise BusinessRuleError("Only sales invoices and credit notes can be emailed")
+    pdf_bytes = generate_invoice_pdf(db, company, voucher.id)
+    result = email_service.send_invoice_email(
+        recipient_email=str(payload.recipient_email),
+        voucher_id=voucher.id,
+        voucher_number=voucher.voucher_number,
+        voucher_type=voucher.voucher_type,
+        pdf_bytes=pdf_bytes,
+    )
+    return InvoiceEmailResponse(
+        status=result.status,
+        voucher_id=voucher.id,
+        voucher_number=voucher.voucher_number,
+        recipient_email=payload.recipient_email,
+        detail=result.detail,
+    )

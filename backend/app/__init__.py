@@ -1,0 +1,1 @@
+"""SmartERP application package."""
