@@ -117,3 +117,54 @@ class ReportType(str, Enum):
     PROFIT_LOSS = "profit-loss"
     BALANCE_SHEET = "balance-sheet"
     STOCK_SUMMARY = "stock-summary"
+    GST_REGISTER = "gst-register"
+    GST_SUMMARY = "gst-summary"
+
+
+class GstRegisterRow(BaseModel):
+    voucher_id: UUID
+    voucher_date: date
+    voucher_number: str
+    voucher_type: VoucherType
+    party_name: str | None
+    party_gst_or_tax_id: str | None
+    supply_type: str | None
+    taxable_value: Decimal
+    cgst_amount: Decimal
+    sgst_amount: Decimal
+    igst_amount: Decimal
+    total_tax: Decimal
+    gross_total: Decimal
+
+
+class GstRegisterTotals(BaseModel):
+    total_taxable: Decimal
+    total_cgst: Decimal
+    total_sgst: Decimal
+    total_igst: Decimal
+    total_tax: Decimal
+    total_gross: Decimal
+
+
+class GstRegisterResponse(BaseModel):
+    date_from: date
+    date_to: date
+    section: str
+    rows: list[GstRegisterRow]
+    totals: GstRegisterTotals
+
+
+class GstHeadSummary(BaseModel):
+    tax_head: str
+    output_tax: Decimal
+    input_tax: Decimal
+    net_payable: Decimal
+
+
+class GstSummaryResponse(BaseModel):
+    date_from: date
+    date_to: date
+    heads: list[GstHeadSummary]
+    total_output_tax: Decimal
+    total_input_tax: Decimal
+    total_net_payable: Decimal

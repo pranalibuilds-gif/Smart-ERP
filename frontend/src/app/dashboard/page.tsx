@@ -132,6 +132,9 @@ export default function DashboardPage() {
         <Link href="/masters" className="quick-link"><span>01</span><strong>Set up masters</strong><small>Ledgers, units & items</small></Link>
         <Link href="/reports/profit-loss" className="quick-link"><span>02</span><strong>Review performance</strong><small>Profit & loss statement</small></Link>
         <Link href="/reports/stock-summary" className="quick-link"><span>03</span><strong>Check inventory</strong><small>FIFO stock position</small></Link>
+        <Link href="/reports/gst-register" className="quick-link"><span>04</span><strong>GST compliance</strong><small>Register & ITC summary</small></Link>
+        <Link href="/banking" className="quick-link"><span>05</span><strong>Reconcile bank</strong><small>Statements & cheques</small></Link>
+        <Link href="/sales-documents" className="quick-link"><span>06</span><strong>Pre-billing</strong><small>Quotations & proforma</small></Link>
       </section>
     </div>
   );

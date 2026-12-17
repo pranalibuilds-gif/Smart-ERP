@@ -22,6 +22,8 @@ from app.schemas.reports import (
     ReportType,
     StockSummaryResponse,
     TrialBalanceResponse,
+    GstRegisterResponse,
+    GstSummaryResponse,
 )
 from app.services import report_service
 from app.services.email_service import EmailService, get_email_service
@@ -60,6 +62,9 @@ def invoice_pdf(
 def report_excel(
     report_type: ReportType,
     as_of_date: date | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    section: str = "all",
     company: Company = Depends(get_current_company),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
@@ -74,10 +79,19 @@ def report_excel(
         report = report_service.get_profit_and_loss(db, company, as_of_date)
     elif report_type == ReportType.BALANCE_SHEET:
         report = report_service.get_balance_sheet(db, company, as_of_date)
-    else:
+    elif report_type == ReportType.STOCK_SUMMARY:
         report = report_service.get_stock_summary(db, company, as_of_date)
+    elif report_type == ReportType.GST_REGISTER:
+        report = report_service.get_gst_register(
+            db, company, date_from, date_to, section
+        )
+    else:
+        report = report_service.get_gst_summary(db, company, date_from, date_to)
     workbook_bytes = generate_report_excel(report_type, report)
-    filename = f"{report_type.value}-{report.as_of_date.isoformat()}.xlsx"
+    if hasattr(report, "as_of_date"):
+        filename = f"{report_type.value}-{report.as_of_date.isoformat()}.xlsx"
+    else:
+        filename = f"{report_type.value}-{report.date_from.isoformat()}-{report.date_to.isoformat()}.xlsx"
     return StreamingResponse(
         BytesIO(workbook_bytes),
         media_type=XLSX_MEDIA_TYPE,

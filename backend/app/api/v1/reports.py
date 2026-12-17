@@ -13,11 +13,36 @@ from app.schemas.reports import (
     ProfitAndLossResponse,
     StockSummaryResponse,
     TrialBalanceResponse,
+    GstRegisterResponse,
+    GstSummaryResponse,
 )
 from app.services import report_service
 
 
 router = APIRouter(prefix="/reports", tags=["reports"])
+
+
+@router.get("/gst-register", response_model=GstRegisterResponse)
+def gst_register(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    section: str = "all",
+    company: Company = Depends(get_current_company),
+    db: Session = Depends(get_db),
+) -> GstRegisterResponse:
+    return report_service.get_gst_register(
+        db, company, date_from, date_to, section
+    )
+
+
+@router.get("/gst-summary", response_model=GstSummaryResponse)
+def gst_summary(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    company: Company = Depends(get_current_company),
+    db: Session = Depends(get_db),
+) -> GstSummaryResponse:
+    return report_service.get_gst_summary(db, company, date_from, date_to)
 
 
 @router.get("/trial-balance", response_model=TrialBalanceResponse)

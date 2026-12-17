@@ -21,7 +21,13 @@ The browser stores the access token and selected company in local storage. API c
 - Monetary and quantity values use fixed-precision Decimal values in the API and database. Frontend totals are previews only.
 - Ledger, inventory, and report queries are scoped to the active company.
 
-GST returns, bank reconciliation, cheque management, and live SMTP delivery are outside the current MVP. Invoice PDF download and Excel report export are included.
+## SmartERP v2 capabilities
+
+- **GST compliance:** Intra-state CGST/SGST and inter-state IGST posting, GST register and ITC summary reports, Excel exports, and GST-aware invoice PDFs.
+- **Banking and reconciliation:** CSV bank statement imports with duplicate detection, statement matching, BRS summaries, and cheque/PDC lifecycle tracking.
+- **Pre-billing sales:** Non-posting quotations, estimates, and proforma invoices with draft/approval lifecycle and conversion into a posted sales invoice.
+
+The v2 API route groups include `/api/v1/reports` and `/api/v1/exports` for GST reporting, `/api/v1/banking` for statements and cheques, and `/api/v1/sales-documents` for pre-billing workflows. Company and ledger state codes enable GST supply-place determination. Pre-billing documents do not affect accounting or stock until conversion.
 
 ## Run locally
 
@@ -74,7 +80,8 @@ Compose starts PostgreSQL, runs Alembic migrations before starting FastAPI, then
 
 ```powershell
 cd backend
-python -m pytest
+python -m pytest -q
+alembic check
 ```
 
 ```powershell
@@ -83,6 +90,8 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+`npm run dev` starts the Next.js development server; stop it with `Ctrl+C` when finished. Run the backend API and PostgreSQL in separate terminals/processes. For isolated local PostgreSQL test clusters, stop the cluster cleanly with `pg_ctl stop -m fast` after tests.
 
 ## Keyboard shortcuts
 

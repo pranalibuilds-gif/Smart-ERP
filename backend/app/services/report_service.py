@@ -19,7 +19,13 @@ from app.models.inventory import (
     StockLayer,
     Unit,
 )
-from app.models.voucher import Voucher, VoucherEntry
+from app.models.voucher import (
+    SupplyType,
+    Voucher,
+    VoucherEntry,
+    VoucherItemLine,
+    VoucherType,
+)
 from app.schemas.reports import (
     BalanceSheetGroup,
     BalanceSheetResponse,
@@ -31,6 +37,11 @@ from app.schemas.reports import (
     StockSummaryRow,
     TrialBalanceResponse,
     TrialBalanceRow,
+    GstHeadSummary,
+    GstRegisterResponse,
+    GstRegisterRow,
+    GstRegisterTotals,
+    GstSummaryResponse,
 )
 
 
@@ -629,4 +640,178 @@ def get_ledger_statement(
         entries=entries,
         closing_balance=closing_amount,
         closing_type=closing_type,
+    )
+
+
+def _gst_period(company: Company, date_from: date | None, date_to: date | None) -> tuple[date, date]:
+    start = max(date_from or company.fy_start, company.fy_start)
+    end = min(date_to or company.fy_end, company.fy_end)
+    if start > end:
+        raise BusinessRuleError("date_from cannot be after date_to")
+    return start, end
+
+
+def _gst_vouchers(db: Session, company: Company, start: date, end: date):
+    vouchers = list(
+        db.scalars(
+            select(Voucher)
+            .where(
+                Voucher.company_id == company.id,
+                Voucher.voucher_date >= start,
+                Voucher.voucher_date <= end,
+                Voucher.voucher_type.in_(
+                    [
+                        VoucherType.SALES,
+                        VoucherType.PURCHASE,
+                        VoucherType.CREDIT_NOTE,
+                        VoucherType.DEBIT_NOTE,
+                    ]
+                ),
+            )
+            .order_by(Voucher.voucher_date, Voucher.voucher_number)
+        )
+    )
+    included = []
+    vouchers_by_id = {voucher.id: voucher for voucher in vouchers}
+    for voucher in vouchers:
+        if voucher.is_reversed:
+            continue
+        if voucher.original_voucher_id is not None:
+            original = vouchers_by_id.get(voucher.original_voucher_id)
+            if voucher.voucher_type in {VoucherType.SALES, VoucherType.PURCHASE} and original is None:
+                continue
+            if original is not None and original.is_reversed:
+                continue
+        included.append(voucher)
+    return included
+
+
+def get_gst_register(
+    db: Session,
+    company: Company,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    section: str = "all",
+) -> GstRegisterResponse:
+    start, end = _gst_period(company, date_from, date_to)
+    section = section.lower()
+    if section not in {"all", "sales", "purchases"}:
+        raise BusinessRuleError("section must be all, sales, or purchases")
+    vouchers = _gst_vouchers(db, company, start, end)
+    if section == "sales":
+        vouchers = [
+            voucher
+            for voucher in vouchers
+            if voucher.voucher_type in {VoucherType.SALES, VoucherType.CREDIT_NOTE}
+        ]
+    elif section == "purchases":
+        vouchers = [
+            voucher
+            for voucher in vouchers
+            if voucher.voucher_type in {VoucherType.PURCHASE, VoucherType.DEBIT_NOTE}
+        ]
+
+    party_ids = {voucher.party_ledger_id for voucher in vouchers if voucher.party_ledger_id}
+    parties = {
+        party.id: party
+        for party in db.scalars(select(Ledger).where(Ledger.id.in_(party_ids)))
+    } if party_ids else {}
+
+    rows = []
+    for voucher in vouchers:
+        lines = list(
+            db.scalars(
+                select(VoucherItemLine).where(VoucherItemLine.voucher_id == voucher.id)
+            )
+        )
+        taxable = ZERO
+        cgst = ZERO
+        sgst = ZERO
+        igst = ZERO
+        supply_type = None
+        for line in lines:
+            taxable += line.taxable_amount if line.taxable_amount is not None else line.line_total - line.tax_amount
+            cgst += line.cgst_amount or ZERO
+            sgst += line.sgst_amount or ZERO
+            igst += line.igst_amount or ZERO
+            if supply_type is None:
+                supply_type = line.supply_type.value if line.supply_type else None
+        sign = Decimal("-1") if voucher.voucher_type in {VoucherType.CREDIT_NOTE, VoucherType.DEBIT_NOTE} else Decimal("1")
+        party = parties.get(voucher.party_ledger_id)
+        rows.append(
+            GstRegisterRow(
+                voucher_id=voucher.id,
+                voucher_date=voucher.voucher_date,
+                voucher_number=voucher.voucher_number,
+                voucher_type=voucher.voucher_type,
+                party_name=party.name if party else None,
+                party_gst_or_tax_id=party.gst_or_tax_id if party else None,
+                supply_type=supply_type,
+                taxable_value=_money(taxable * sign),
+                cgst_amount=_money(cgst * sign),
+                sgst_amount=_money(sgst * sign),
+                igst_amount=_money(igst * sign),
+                total_tax=_money((cgst + sgst + igst) * sign),
+                gross_total=_money(voucher.total_amount * sign),
+            )
+        )
+    totals = GstRegisterTotals(
+        total_taxable=_money(sum((row.taxable_value for row in rows), ZERO)),
+        total_cgst=_money(sum((row.cgst_amount for row in rows), ZERO)),
+        total_sgst=_money(sum((row.sgst_amount for row in rows), ZERO)),
+        total_igst=_money(sum((row.igst_amount for row in rows), ZERO)),
+        total_tax=_money(sum((row.total_tax for row in rows), ZERO)),
+        total_gross=_money(sum((row.gross_total for row in rows), ZERO)),
+    )
+    return GstRegisterResponse(
+        date_from=start,
+        date_to=end,
+        section=section,
+        rows=rows,
+        totals=totals,
+    )
+
+
+def get_gst_summary(
+    db: Session,
+    company: Company,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> GstSummaryResponse:
+    register = get_gst_register(db, company, date_from, date_to, "all")
+    output = ZERO
+    input_tax = ZERO
+    heads = []
+    for head, field in (
+        ("CGST", "cgst_amount"),
+        ("SGST", "sgst_amount"),
+        ("IGST", "igst_amount"),
+    ):
+        output_head = ZERO
+        input_head = ZERO
+        for row in register.rows:
+            amount = getattr(row, field)
+            if row.voucher_type in {VoucherType.SALES, VoucherType.CREDIT_NOTE}:
+                if row.voucher_type == VoucherType.SALES:
+                    output_head += amount
+                else:
+                    output_head += amount
+            elif row.voucher_type in {VoucherType.PURCHASE, VoucherType.DEBIT_NOTE}:
+                input_head += amount
+        net = output_head - input_head
+        heads.append(GstHeadSummary(
+            tax_head=head,
+            output_tax=_money(output_head),
+            input_tax=_money(input_head),
+            net_payable=_money(net),
+        ))
+        output += output_head
+        input_tax += input_head
+    return GstSummaryResponse(
+        date_from=register.date_from,
+        date_to=register.date_to,
+        heads=heads,
+        total_output_tax=_money(output),
+        total_input_tax=_money(input_tax),
+        total_net_payable=_money(output - input_tax),
     )

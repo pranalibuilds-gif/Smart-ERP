@@ -9,6 +9,7 @@ class CompanyBase(BaseModel):
     address: str | None = None
     tax_id: str | None = None
     state: str | None = None
+    state_code: str | None = Field(default=None, min_length=2, max_length=2)
     phone: str | None = None
     email: str | None = None
     fy_start: date
@@ -30,6 +31,7 @@ class CompanyUpdate(BaseModel):
     address: str | None = None
     tax_id: str | None = None
     state: str | None = None
+    state_code: str | None = Field(default=None, min_length=2, max_length=2)
     phone: str | None = None
     email: str | None = None
     fy_start: date | None = None

@@ -9,6 +9,7 @@ from app.models.accounting import AccountGroup, AccountNature, BalanceType, Ledg
 from app.models.company import Company
 from app.models.user import User
 from app.schemas.company import CompanyCreate, CompanyUpdate
+from app.services.gst_service import ensure_gst_ledgers
 
 
 PRIMARY_GROUPS = [
@@ -87,6 +88,7 @@ def create_company(db: Session, owner: User, payload: CompanyCreate) -> Company:
     db.add(company)
     db.flush()
     seed_default_coa(db, company.id)
+    ensure_gst_ledgers(db, company.id)
     db.commit()
     db.refresh(company)
     return company

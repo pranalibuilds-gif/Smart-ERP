@@ -103,6 +103,14 @@ class VoucherItemLineResponse(BaseModel):
     tax_percent: Decimal
     tax_amount: Decimal
     line_total: Decimal
+    taxable_amount: Decimal | None = None
+    supply_type: str | None = None
+    cgst_rate: Decimal | None = None
+    cgst_amount: Decimal | None = None
+    sgst_rate: Decimal | None = None
+    sgst_amount: Decimal | None = None
+    igst_rate: Decimal | None = None
+    igst_amount: Decimal | None = None
 
 
 class VoucherListResponse(BaseModel):

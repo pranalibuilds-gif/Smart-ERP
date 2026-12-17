@@ -12,6 +12,8 @@ from app.schemas.reports import (
     ReportType,
     StockSummaryResponse,
     TrialBalanceResponse,
+    GstRegisterResponse,
+    GstSummaryResponse,
 )
 
 
@@ -20,6 +22,8 @@ ReportData = (
     | ProfitAndLossResponse
     | BalanceSheetResponse
     | StockSummaryResponse
+    | GstRegisterResponse
+    | GstSummaryResponse
 )
 NUMBER_FORMAT = '#,##0.0000;[Red](#,##0.0000)'
 HEADER_FILL = PatternFill(fill_type="solid", fgColor="263746")
@@ -174,6 +178,57 @@ def generate_report_excel(report_type: ReportType, report_data: ReportData) -> b
             ],
             rows,
         )
+    elif report_type == ReportType.GST_REGISTER:
+        if not isinstance(report_data, GstRegisterResponse):
+            raise TypeError("GST register export requires GstRegisterResponse")
+        sheet.title = "GST Register"
+        rows = [
+            [
+                row.voucher_date,
+                row.voucher_number,
+                row.voucher_type.value,
+                row.party_name,
+                row.party_gst_or_tax_id,
+                row.supply_type,
+                row.taxable_value,
+                row.cgst_amount,
+                row.sgst_amount,
+                row.igst_amount,
+                row.total_tax,
+                row.gross_total,
+            ]
+            for row in report_data.rows
+        ]
+        rows.append([
+            "Totals", "", "", "", "", "",
+            report_data.totals.total_taxable,
+            report_data.totals.total_cgst,
+            report_data.totals.total_sgst,
+            report_data.totals.total_igst,
+            report_data.totals.total_tax,
+            report_data.totals.total_gross,
+        ])
+        _write_rows(
+            sheet,
+            ["Date", "Voucher", "Type", "Party", "Party GSTIN", "Supply",
+             "Taxable", "CGST", "SGST", "IGST", "Total Tax", "Gross"],
+            rows,
+        )
+    elif report_type == ReportType.GST_SUMMARY:
+        if not isinstance(report_data, GstSummaryResponse):
+            raise TypeError("GST summary export requires GstSummaryResponse")
+        sheet.title = "GST Summary"
+        rows = [
+            [head.tax_head, head.output_tax, head.input_tax, head.net_payable]
+            for head in report_data.heads
+        ]
+        rows.append([
+            "Total",
+            report_data.total_output_tax,
+            report_data.total_input_tax,
+            report_data.total_net_payable,
+        ])
+        _write_rows(sheet, ["Tax Head", "Output Tax", "Input Tax", "Net Payable"], rows)
     else:
         raise ValueError(f"Unsupported report type: {report_type}")
 

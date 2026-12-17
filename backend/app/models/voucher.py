@@ -33,6 +33,12 @@ class VoucherType(str, enum.Enum):
     DEBIT_NOTE = "DEBIT_NOTE"
 
 
+class SupplyType(str, enum.Enum):
+    INTRA_STATE = "INTRA_STATE"
+    INTER_STATE = "INTER_STATE"
+    NONE = "NONE"
+
+
 class Voucher(TimestampMixin, Base):
     __tablename__ = "vouchers"
     __table_args__ = (
@@ -141,3 +147,13 @@ class VoucherItemLine(TimestampMixin, Base):
     tax_percent: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     line_total: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    taxable_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    supply_type: Mapped[SupplyType | None] = mapped_column(
+        Enum(SupplyType, name="supply_type", native_enum=True)
+    )
+    cgst_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    cgst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    sgst_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    sgst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    igst_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    igst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))

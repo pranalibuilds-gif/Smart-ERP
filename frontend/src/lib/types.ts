@@ -32,6 +32,7 @@ export interface Company {
   address: string | null;
   tax_id: string | null;
   state: string | null;
+  state_code?: string | null;
   phone: string | null;
   email: string | null;
   fy_start: string;
@@ -57,6 +58,7 @@ export interface Ledger {
   opening_balance: string;
   opening_balance_type: BalanceType;
   gst_or_tax_id: string | null;
+  state_code?: string | null;
   mobile: string | null;
   address: string | null;
   is_active: boolean;
@@ -107,6 +109,157 @@ export interface VoucherItemLine {
   tax_percent: string;
   tax_amount: string;
   line_total: string;
+  taxable_amount?: string | null;
+  supply_type?: "INTRA_STATE" | "INTER_STATE" | "NONE" | null;
+  cgst_rate?: string | null;
+  cgst_amount?: string | null;
+  sgst_rate?: string | null;
+  sgst_amount?: string | null;
+  igst_rate?: string | null;
+  igst_amount?: string | null;
+}
+
+export interface GstRegisterRow {
+  voucher_id: string;
+  voucher_date: string;
+  voucher_number: string;
+  voucher_type: VoucherType;
+  party_name: string | null;
+  party_gst_or_tax_id: string | null;
+  supply_type: string | null;
+  taxable_value: string;
+  cgst_amount: string;
+  sgst_amount: string;
+  igst_amount: string;
+  total_tax: string;
+  gross_total: string;
+}
+
+export interface GstRegister {
+  date_from: string;
+  date_to: string;
+  section: string;
+  rows: GstRegisterRow[];
+  totals: {
+    total_taxable: string;
+    total_cgst: string;
+    total_sgst: string;
+    total_igst: string;
+    total_tax: string;
+    total_gross: string;
+  };
+}
+
+export interface GstSummary {
+  date_from: string;
+  date_to: string;
+  heads: { tax_head: string; output_tax: string; input_tax: string; net_payable: string }[];
+  total_output_tax: string;
+  total_input_tax: string;
+  total_net_payable: string;
+}
+
+export interface BankStatementLine {
+  id: string;
+  txn_date: string;
+  description: string;
+  reference_no: string | null;
+  withdrawal_amount: string;
+  deposit_amount: string;
+  running_balance: string | null;
+  status: "UNMATCHED" | "MATCHED" | "IGNORED";
+  matched_voucher_entry_id: string | null;
+  cleared_date: string | null;
+}
+
+export interface BrsSummary {
+  bank_ledger_id: string;
+  as_of_date: string;
+  balance_as_per_books: string;
+  unpresented_payments: string;
+  uncleared_deposits: string;
+  reconciled_bank_balance: string;
+  latest_statement_balance: string | null;
+  unreconciled_difference: string | null;
+}
+
+export interface Cheque {
+  id: string;
+  bank_ledger_id: string;
+  party_ledger_id: string | null;
+  voucher_id: string | null;
+  cheque_number: string;
+  cheque_date: string;
+  amount: string;
+  cheque_type: "ISSUED" | "RECEIVED";
+  status: "PENDING" | "DEPOSITED" | "CLEARED" | "BOUNCED" | "CANCELLED";
+  deposited_date: string | null;
+  cleared_date: string | null;
+  bounced_date: string | null;
+  bounce_reason: string | null;
+  notes: string | null;
+}
+
+export interface SalesDocumentLine {
+  id?: string;
+  item_id: string;
+  quantity: string;
+  rate: string;
+  tax_percent: string;
+  taxable_amount: string;
+  cgst_amount: string;
+  sgst_amount: string;
+  igst_amount: string;
+  tax_amount: string;
+  line_total: string;
+}
+
+export interface SalesDocument {
+  id: string;
+  company_id: string;
+  document_type: "QUOTATION" | "ESTIMATE" | "PROFORMA";
+  document_number: string;
+  document_date: string;
+  valid_until: string | null;
+  party_ledger_id: string;
+  sales_ledger_id: string;
+  supply_type: string;
+  taxable_total: string;
+  cgst_total: string;
+  sgst_total: string;
+  igst_total: string;
+  tax_total: string;
+  gross_total: string;
+  status: "DRAFT" | "SENT" | "APPROVED" | "CONVERTED" | "EXPIRED" | "CANCELLED";
+  notes: string | null;
+  converted_voucher_id: string | null;
+  lines?: SalesDocumentLine[];
+}
+
+export interface SalesDocumentLineInput {
+  item_id: string;
+  quantity: string;
+  rate: string;
+  tax_percent?: string | null;
+}
+
+export interface SalesDocumentCreateInput {
+  document_type: SalesDocument["document_type"];
+  document_date: string;
+  valid_until?: string | null;
+  party_ledger_id: string;
+  sales_ledger_id: string;
+  notes?: string | null;
+  items: SalesDocumentLineInput[];
+}
+
+export interface SalesDocumentUpdateInput {
+  document_date?: string;
+  valid_until?: string | null;
+  party_ledger_id?: string;
+  sales_ledger_id?: string;
+  notes?: string | null;
+  items?: SalesDocumentLineInput[];
 }
 
 export interface Voucher {

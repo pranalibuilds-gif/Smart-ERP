@@ -195,10 +195,24 @@ def generate_invoice_pdf(
     story.extend([metadata_table, Spacer(1, 6 * mm)])
 
     table_data = [
-        ["#", "Item / HSN", "Qty", "Unit", "Rate", "Taxable", "Tax %", "Tax", "Total"]
+        [
+            "#",
+            "Item / HSN",
+            "Qty",
+            "Unit",
+            "Rate",
+            "Taxable",
+            "Tax %",
+            "CGST",
+            "SGST",
+            "IGST",
+            "Tax",
+            "Total",
+        ]
     ]
     taxable_total = ZERO
     tax_total = ZERO
+    item_rows = list(item_rows)
     for index, (line, item_name, hsn_code, unit_symbol) in enumerate(item_rows, start=1):
         taxable = line.line_total - line.tax_amount
         taxable_total += taxable
@@ -215,6 +229,15 @@ def generate_invoice_pdf(
                 _amount(line.rate),
                 _amount(taxable),
                 f"{_amount(line.tax_percent)}%",
+                _amount(line.cgst_amount or ZERO)
+                if line.supply_type and line.supply_type.value == "INTRA_STATE"
+                else "",
+                _amount(line.sgst_amount or ZERO)
+                if line.supply_type and line.supply_type.value == "INTRA_STATE"
+                else "",
+                _amount(line.igst_amount or ZERO)
+                if line.supply_type and line.supply_type.value == "INTER_STATE"
+                else "",
                 _amount(line.tax_amount),
                 _amount(line.line_total),
             ]
@@ -224,7 +247,10 @@ def generate_invoice_pdf(
 
     item_table = Table(
         table_data,
-        colWidths=[9 * mm, 49 * mm, 18 * mm, 13 * mm, 24 * mm, 26 * mm, 20 * mm, 25 * mm, 27 * mm],
+        colWidths=[
+            7 * mm, 38 * mm, 12 * mm, 10 * mm, 19 * mm, 22 * mm,
+            13 * mm, 18 * mm, 18 * mm, 18 * mm, 20 * mm, 22 * mm,
+        ],
         repeatRows=1,
         hAlign="LEFT",
     )

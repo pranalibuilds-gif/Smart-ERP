@@ -152,8 +152,8 @@ export default function VoucherDetailPage() {
         <section className="panel report-panel">
           <div className="section-heading"><div><p className="eyebrow">INVENTORY MOVEMENT</p><h2>Item lines</h2></div></div>
           <div className="table-scroll"><table className="data-table">
-            <thead><tr><th>Item</th><th className="align-right">Quantity</th><th className="align-right">Rate</th><th className="align-right">Tax</th><th className="align-right">Line total</th></tr></thead>
-            <tbody>{voucher.items.map((line) => <tr key={line.id}><td><strong>{itemNames.get(line.item_id) ?? line.item_id}</strong></td><td className="align-right">{quantity(line.quantity)}</td><td className="align-right">{money(line.rate)}</td><td className="align-right">{money(line.tax_amount)}</td><td className="align-right">{money(line.line_total)}</td></tr>)}</tbody>
+            <thead><tr><th>Item</th><th className="align-right">Quantity</th><th className="align-right">Rate</th><th className="align-right">Taxable</th><th className="align-right">CGST</th><th className="align-right">SGST</th><th className="align-right">IGST</th><th className="align-right">Tax</th><th className="align-right">Line total</th></tr></thead>
+            <tbody>{voucher.items.map((line) => <tr key={line.id}><td><strong>{itemNames.get(line.item_id) ?? line.item_id}</strong></td><td className="align-right">{quantity(line.quantity)}</td><td className="align-right">{money(line.rate)}</td><td className="align-right">{money(line.taxable_amount ?? (Number(line.line_total) - Number(line.tax_amount)))}</td><td className="align-right">{line.cgst_amount ? money(line.cgst_amount) : "—"}</td><td className="align-right">{line.sgst_amount ? money(line.sgst_amount) : "—"}</td><td className="align-right">{line.igst_amount ? money(line.igst_amount) : "—"}</td><td className="align-right">{money(line.tax_amount)}</td><td className="align-right">{money(line.line_total)}</td></tr>)}</tbody>
           </table></div>
         </section>
       )}

@@ -36,6 +36,7 @@ class LedgerCreate(BaseModel):
     opening_balance: Money = Decimal("0")
     opening_balance_type: BalanceType = BalanceType.DR
     gst_or_tax_id: str | None = None
+    state_code: str | None = Field(default=None, min_length=2, max_length=2)
     mobile: str | None = None
     address: str | None = None
 
@@ -43,6 +44,7 @@ class LedgerCreate(BaseModel):
 class LedgerUpdate(BaseModel):
     name: Name | None = None
     gst_or_tax_id: str | None = None
+    state_code: str | None = Field(default=None, min_length=2, max_length=2)
     mobile: str | None = None
     address: str | None = None
 
@@ -57,6 +59,7 @@ class LedgerResponse(BaseModel):
     opening_balance: Decimal
     opening_balance_type: BalanceType
     gst_or_tax_id: str | None
+    state_code: str | None
     mobile: str | None
     address: str | None
     is_active: bool

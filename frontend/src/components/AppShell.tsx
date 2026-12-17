@@ -12,6 +12,10 @@ const navItems = [
   { href: "/masters", label: "Masters" },
   { href: "/vouchers", label: "Vouchers" },
   { href: "/reports/trial-balance", label: "Reports" },
+  { href: "/reports/gst-register", label: "GST Register" },
+  { href: "/reports/gst-summary", label: "GST Summary" },
+  { href: "/banking", label: "Banking & Cheques" },
+  { href: "/sales-documents", label: "Quotations / Proforma" },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

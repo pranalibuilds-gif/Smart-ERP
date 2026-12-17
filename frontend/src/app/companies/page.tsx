@@ -42,6 +42,7 @@ export default function CompaniesPage() {
           name: String(form.get("name")),
           address: String(form.get("address")) || null,
           state: String(form.get("state")) || null,
+          state_code: String(form.get("state_code")) || null,
           tax_id: String(form.get("tax_id")) || null,
           phone: String(form.get("phone")) || null,
           email: String(form.get("email")) || null,
@@ -148,6 +149,10 @@ export default function CompaniesPage() {
             <label className="field">
               <span>State</span>
               <input name="state" />
+            </label>
+            <label className="field">
+              <span>GST state code</span>
+              <input inputMode="numeric" maxLength={2} minLength={2} name="state_code" pattern="[0-9]{2}" placeholder="27" />
             </label>
             <label className="field">
               <span>Tax ID (optional)</span>

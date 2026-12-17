@@ -29,6 +29,8 @@ from app.schemas.vouchers import (
     VoucherReverseRequest,
 )
 from app.services import inventory_service
+from app.services.gst_service import determine_supply_type, ensure_gst_ledgers, split_line_tax, GST_LEDGER_NAMES
+from app.models.voucher import SupplyType
 
 
 FOUR_PLACES = Decimal("0.0001")
@@ -230,6 +232,7 @@ def post_item_voucher(
     user_id: UUID,
     voucher_type: VoucherType,
     payload: ItemVoucherCreate,
+    commit: bool = True,
 ) -> dict:
     if voucher_type not in {VoucherType.SALES, VoucherType.PURCHASE}:
         raise BusinessRuleError("Item voucher type must be SALES or PURCHASE")
@@ -260,6 +263,12 @@ def post_item_voucher(
         prepared_lines: list[dict] = []
         taxable_total = ZERO
         tax_total = ZERO
+        gst_splits: list[dict] = []
+        party = ledgers[payload.party_ledger_id][0]
+        supply_type = determine_supply_type(company, party)
+        gst_ledgers: dict = {}
+        if payload.tax_ledger_id is None:
+            gst_ledgers = ensure_gst_ledgers(db, company_id)
         for input_line in payload.items:
             item = items[input_line.item_id]
             tax_percent = (
@@ -268,8 +277,18 @@ def post_item_voucher(
                 else input_line.tax_percent
             )
             taxable = _round_amount(input_line.quantity * input_line.rate)
-            tax = _round_amount(taxable * tax_percent / Decimal("100"))
+            if payload.tax_ledger_id is None and tax_percent > 0:
+                if supply_type == SupplyType.NONE:
+                    raise BusinessRuleError(
+                        "Company and party GST state codes are required for automatic GST"
+                    )
+                split = split_line_tax(taxable, tax_percent, supply_type)
+                tax = split["cgst"] + split["sgst"] + split["igst"]
+            else:
+                tax = _round_amount(taxable * tax_percent / Decimal("100"))
+                split = {"cgst": ZERO, "sgst": ZERO, "igst": ZERO}
             line_total = taxable + tax
+            gst_splits.append(split)
             prepared_lines.append(
                 {
                     "item_id": item.id,
@@ -279,13 +298,18 @@ def post_item_voucher(
                     "tax_amount": tax,
                     "taxable_amount": taxable,
                     "line_total": line_total,
+                    "supply_type": supply_type,
+                    "split": split,
                 }
             )
             taxable_total += taxable
             tax_total += tax
 
         if tax_total > 0 and payload.tax_ledger_id is None:
-            raise BusinessRuleError("tax_ledger_id is required when tax is charged")
+            if supply_type == SupplyType.NONE:
+                raise BusinessRuleError(
+                    "Company and party GST state codes are required for automatic GST"
+                )
         if payload.tax_ledger_id is not None and payload.tax_ledger_id in {
             payload.party_ledger_id,
             payload.account_ledger_id,
@@ -310,16 +334,45 @@ def post_item_voucher(
                 (payload.account_ledger_id, ZERO, taxable_total),
             ]
             if tax_total > 0:
-                entries.append((payload.tax_ledger_id, ZERO, tax_total))
+                if payload.tax_ledger_id is not None:
+                    entries.append((payload.tax_ledger_id, ZERO, tax_total))
+                else:
+                    names = (
+                        ("Output CGST", "cgst"),
+                        ("Output SGST", "sgst"),
+                        ("Output IGST", "igst"),
+                    )
+                    for ledger_name, split_key in names:
+                        amount = sum(
+                            (split[split_key] for split in gst_splits), ZERO
+                        )
+                        if amount:
+                            entries.append((gst_ledgers[ledger_name].id, ZERO, amount))
         else:
             entries = [
                 (payload.account_ledger_id, taxable_total, ZERO),
                 (payload.party_ledger_id, ZERO, gross_total),
             ]
             if tax_total > 0:
-                entries.append((payload.tax_ledger_id, tax_total, ZERO))
+                if payload.tax_ledger_id is not None:
+                    entries.append((payload.tax_ledger_id, tax_total, ZERO))
+                else:
+                    names = (
+                        ("Input CGST", "cgst"),
+                        ("Input SGST", "sgst"),
+                        ("Input IGST", "igst"),
+                    )
+                    for ledger_name, split_key in names:
+                        amount = sum(
+                            (split[split_key] for split in gst_splits), ZERO
+                        )
+                        if amount:
+                            entries.append((gst_ledgers[ledger_name].id, amount, ZERO))
 
         for line in prepared_lines:
+            split = line["split"]
+            intra = line["supply_type"] == SupplyType.INTRA_STATE
+            inter = line["supply_type"] == SupplyType.INTER_STATE
             item_line = VoucherItemLine(
                 voucher_id=voucher.id,
                 item_id=line["item_id"],
@@ -328,6 +381,14 @@ def post_item_voucher(
                 tax_percent=line["tax_percent"],
                 tax_amount=line["tax_amount"],
                 line_total=line["line_total"],
+                taxable_amount=line["taxable_amount"],
+                supply_type=line["supply_type"],
+                cgst_rate=line["tax_percent"] / 2 if intra else ZERO,
+                cgst_amount=split["cgst"],
+                sgst_rate=line["tax_percent"] / 2 if intra else ZERO,
+                sgst_amount=split["sgst"],
+                igst_rate=line["tax_percent"] if inter else ZERO,
+                igst_amount=split["igst"],
             )
             db.add(item_line)
             db.flush()
@@ -363,7 +424,8 @@ def post_item_voucher(
             "voucher.posted",
             {"voucher_type": voucher_type.value, "voucher_number": voucher.voucher_number},
         )
-        _commit_or_raise(db)
+        if commit:
+            _commit_or_raise(db)
         return get_voucher(db, company_id, voucher.id)
     except Exception:
         db.rollback()
@@ -413,8 +475,19 @@ def _find_original_note_ledgers(
         .distinct()
     ).all()
     if len(tax_candidates) > 1:
+        tax_names = set(
+            db.scalars(select(Ledger.name).where(Ledger.id.in_(tax_candidates)))
+        )
+        if tax_names.issubset(set(GST_LEDGER_NAMES)):
+            tax_ledger_id = None
+        else:
+            raise BusinessRuleError("Original voucher uses multiple tax ledgers; note allocation is ambiguous")
+    elif len(tax_candidates) == 1:
+        tax_ledger_id = tax_candidates[0]
+    else:
+        tax_ledger_id = None
+    if len(tax_candidates) > 1 and tax_ledger_id is not None:
         raise BusinessRuleError("Original voucher uses multiple tax ledgers; note allocation is ambiguous")
-    tax_ledger_id = tax_candidates[0] if tax_candidates else None
     _active_ledgers(
         db,
         company_id,
@@ -528,6 +601,20 @@ def post_note_voucher(
                     tax_amount = _round_amount(
                         source_line.tax_amount * take / source_line.quantity
                     )
+                if source_line.supply_type in {
+                    SupplyType.INTRA_STATE,
+                    SupplyType.INTER_STATE,
+                }:
+                    gst_split = split_line_tax(
+                        taxable,
+                        source_line.tax_percent,
+                        source_line.supply_type,
+                    )
+                    tax_amount = (
+                        gst_split["cgst"]
+                        + gst_split["sgst"]
+                        + gst_split["igst"]
+                    )
                 allocations.append(
                     {
                         "source_line": source_line,
@@ -538,6 +625,11 @@ def post_note_voucher(
                         "tax_amount": tax_amount,
                         "taxable_amount": taxable,
                         "line_total": taxable + tax_amount,
+                        "supply_type": source_line.supply_type,
+                        "gst_split": gst_split if source_line.supply_type in {
+                            SupplyType.INTRA_STATE,
+                            SupplyType.INTER_STATE,
+                        } else {"cgst": ZERO, "sgst": ZERO, "igst": ZERO},
                     }
                 )
                 available_by_line[source_line.id] -= take
@@ -558,8 +650,22 @@ def post_note_voucher(
             (line["taxable_amount"] for line in allocations), ZERO
         )
         tax_total = sum((line["tax_amount"] for line in allocations), ZERO)
+        gst_mode = False
+        gst_ledgers = {}
+        note_splits = []
         if tax_total > 0 and original_tax_ledger_id is None:
-            raise BusinessRuleError("Original voucher has no tax ledger for this return")
+            original_supply = original_lines[0].supply_type
+            if original_supply not in {SupplyType.INTRA_STATE, SupplyType.INTER_STATE}:
+                raise BusinessRuleError("Original voucher has no tax ledger for this return")
+            gst_mode = True
+            gst_ledgers = ensure_gst_ledgers(db, company_id)
+            for allocation in allocations:
+                split = split_line_tax(
+                    allocation["taxable_amount"],
+                    allocation["tax_percent"],
+                    original_supply,
+                )
+                note_splits.append(split)
         if payload.tax_ledger_id is not None:
             if payload.tax_ledger_id != original_tax_ledger_id:
                 raise BusinessRuleError("Return tax ledger must match the original voucher")
@@ -584,14 +690,36 @@ def post_note_voucher(
                 (original.party_ledger_id, ZERO, gross_total),
             ]
             if tax_total > 0:
-                entries.append((tax_ledger_id, tax_total, ZERO))
+                if gst_mode:
+                    names = (
+                        ("Output CGST", "cgst"),
+                        ("Output SGST", "sgst"),
+                        ("Output IGST", "igst"),
+                    )
+                    for ledger_name, split_key in names:
+                        amount = sum((split[split_key] for split in note_splits), ZERO)
+                        if amount:
+                            entries.append((gst_ledgers[ledger_name].id, amount, ZERO))
+                else:
+                    entries.append((tax_ledger_id, tax_total, ZERO))
         else:
             entries = [
                 (original.party_ledger_id, gross_total, ZERO),
                 (account_ledger_id, ZERO, taxable_total),
             ]
             if tax_total > 0:
-                entries.append((tax_ledger_id, ZERO, tax_total))
+                if gst_mode:
+                    names = (
+                        ("Input CGST", "cgst"),
+                        ("Input SGST", "sgst"),
+                        ("Input IGST", "igst"),
+                    )
+                    for ledger_name, split_key in names:
+                        amount = sum((split[split_key] for split in note_splits), ZERO)
+                        if amount:
+                            entries.append((gst_ledgers[ledger_name].id, ZERO, amount))
+                else:
+                    entries.append((tax_ledger_id, ZERO, tax_total))
 
         for allocation in allocations:
             note_line = VoucherItemLine(
@@ -603,6 +731,20 @@ def post_note_voucher(
                 tax_percent=allocation["tax_percent"],
                 tax_amount=allocation["tax_amount"],
                 line_total=allocation["line_total"],
+                taxable_amount=allocation["taxable_amount"],
+                supply_type=allocation["supply_type"],
+                cgst_rate=allocation["tax_percent"] / 2
+                if allocation["supply_type"] == SupplyType.INTRA_STATE
+                else ZERO,
+                cgst_amount=allocation["gst_split"]["cgst"],
+                sgst_rate=allocation["tax_percent"] / 2
+                if allocation["supply_type"] == SupplyType.INTRA_STATE
+                else ZERO,
+                sgst_amount=allocation["gst_split"]["sgst"],
+                igst_rate=allocation["tax_percent"]
+                if allocation["supply_type"] == SupplyType.INTER_STATE
+                else ZERO,
+                igst_amount=allocation["gst_split"]["igst"],
             )
             db.add(note_line)
             db.flush()
@@ -843,6 +985,14 @@ def reverse_voucher(
                 tax_percent=original_line.tax_percent,
                 tax_amount=original_line.tax_amount,
                 line_total=original_line.line_total,
+                taxable_amount=original_line.taxable_amount,
+                supply_type=original_line.supply_type,
+                cgst_rate=original_line.cgst_rate,
+                cgst_amount=original_line.cgst_amount,
+                sgst_rate=original_line.sgst_rate,
+                sgst_amount=original_line.sgst_amount,
+                igst_rate=original_line.igst_rate,
+                igst_amount=original_line.igst_amount,
             )
             db.add(reversed_line)
             db.flush()

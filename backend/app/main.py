@@ -7,6 +7,8 @@ from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.banking import router as banking_router
+from app.api.v1.sales_documents import router as sales_documents_router
 from app.api.v1.companies import router as companies_router
 from app.api.v1.exports import router as exports_router
 from app.api.v1.inventory import router as inventory_router
@@ -71,3 +73,5 @@ app.include_router(inventory_router, prefix="/api/v1")
 app.include_router(vouchers_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
 app.include_router(exports_router, prefix="/api/v1")
+app.include_router(banking_router, prefix="/api/v1")
+app.include_router(sales_documents_router, prefix="/api/v1")

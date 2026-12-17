@@ -242,6 +242,7 @@ export default function MastersPage() {
               opening_balance: form.get("opening_balance") || "0",
               opening_balance_type: form.get("opening_balance_type"),
               gst_or_tax_id: form.get("tax_id") || null,
+              state_code: form.get("state_code") || null,
               mobile: form.get("mobile") || null,
               address: form.get("address") || null,
             }), "Ledger created.")}>
@@ -252,6 +253,7 @@ export default function MastersPage() {
                 <label className="field"><span>Balance side</span><select name="opening_balance_type"><option value="DR">Debit</option><option value="CR">Credit</option></select></label>
               </div>
               <label className="field"><span>Tax ID (optional)</span><input name="tax_id" /></label>
+              <label className="field"><span>GST state code (optional)</span><input inputMode="numeric" maxLength={2} minLength={2} name="state_code" pattern="[0-9]{2}" placeholder="27" /></label>
               <label className="field"><span>Mobile (optional)</span><input name="mobile" /></label>
               <button className="button button-primary button-wide" disabled={busy}>{busy ? "Saving…" : "Create ledger"}</button>
             </KeyboardForm>

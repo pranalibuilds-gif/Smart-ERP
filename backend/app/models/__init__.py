@@ -13,6 +13,8 @@ from app.models.inventory import (
 )
 from app.models.voucher import Voucher, VoucherEntry, VoucherItemLine
 from app.models.audit import AuditLog
+from app.models.banking import BankStatementLine, ChequeRecord
+from app.models.sales_document import SalesDocument, SalesDocumentLine
 
 __all__ = [
     "Base",
@@ -31,4 +33,8 @@ __all__ = [
     "VoucherEntry",
     "VoucherItemLine",
     "AuditLog",
+    "BankStatementLine",
+    "ChequeRecord",
+    "SalesDocument",
+    "SalesDocumentLine",
 ]
