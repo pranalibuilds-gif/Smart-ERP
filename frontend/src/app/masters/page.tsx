@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { KeyboardForm } from "@/components/KeyboardForm";
 import { api } from "@/lib/api";
@@ -24,7 +25,13 @@ const tabs: { id: MasterTab; label: string }[] = [
 ];
 
 export default function MastersPage() {
-  const [tab, setTab] = useState<MasterTab>("ledgers");
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const focusedItemId = searchParams.get("item_id");
+  const focusedLedgerId = searchParams.get("ledger_id");
+  const [tab, setTab] = useState<MasterTab>(
+    focusedItemId ? "items" : "ledgers",
+  );
   const [groups, setGroups] = useState<AccountGroup[]>([]);
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
@@ -34,6 +41,11 @@ export default function MastersPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const activeTab = focusedItemId
+    ? "items"
+    : focusedLedgerId
+      ? "ledgers"
+      : tab;
 
   const load = useCallback(async () => {
     try {
@@ -78,18 +90,20 @@ export default function MastersPage() {
   const filteredLedgers = useMemo(
     () =>
       ledgers.filter((ledger) =>
-        `${ledger.name} ${ledger.group_name}`
+        (focusedLedgerId ? ledger.id === focusedLedgerId : `${ledger.name} ${ledger.group_name}`
           .toLowerCase()
-          .includes(search.toLowerCase()),
+          .includes(search.toLowerCase())),
       ),
-    [ledgers, search],
+    [focusedLedgerId, ledgers, search],
   );
   const filteredItems = useMemo(
     () =>
       items.filter((item) =>
-        `${item.name} ${item.sku}`.toLowerCase().includes(search.toLowerCase()),
+        focusedItemId
+          ? item.id === focusedItemId
+          : `${item.name} ${item.sku}`.toLowerCase().includes(search.toLowerCase()),
       ),
-    [items, search],
+    [focusedItemId, items, search],
   );
   async function submit(
     event: React.FormEvent<HTMLFormElement>,
@@ -130,14 +144,15 @@ export default function MastersPage() {
       <div className="tabs" role="tablist" aria-label="Master types">
         {tabs.map((item) => (
           <button
-            aria-selected={tab === item.id}
-            className={tab === item.id ? "tab active" : "tab"}
+            aria-selected={activeTab === item.id}
+            className={activeTab === item.id ? "tab active" : "tab"}
             key={item.id}
             onClick={() => {
               setTab(item.id);
               setSearch("");
               setError("");
               setNotice("");
+              router.replace("/masters", { scroll: false });
             }}
             role="tab"
             type="button"
@@ -154,7 +169,7 @@ export default function MastersPage() {
           <div className="section-heading">
             <div>
               <p className="eyebrow">YOUR COMPANY</p>
-              <h2>{tabs.find((item) => item.id === tab)?.label}</h2>
+              <h2>{tabs.find((item) => item.id === activeTab)?.label}</h2>
             </div>
             <input
               aria-label="Search masters"
@@ -164,7 +179,7 @@ export default function MastersPage() {
               value={search}
             />
           </div>
-          {tab === "ledgers" && (
+          {activeTab === "ledgers" && (
             <div className="table-scroll">
               <table className="data-table">
                 <thead><tr><th>Ledger</th><th>Group</th><th>Nature</th><th className="align-right">Opening</th></tr></thead>
@@ -182,7 +197,7 @@ export default function MastersPage() {
               {!filteredLedgers.length && <p className="empty-note">No matching ledgers.</p>}
             </div>
           )}
-          {tab === "items" && (
+          {activeTab === "items" && (
             <div className="table-scroll">
               <table className="data-table">
                 <thead><tr><th>Item</th><th>SKU</th><th>Unit</th><th className="align-right">In stock</th><th className="align-right">Selling price</th></tr></thead>
@@ -201,7 +216,7 @@ export default function MastersPage() {
               {!filteredItems.length && <p className="empty-note">No matching stock items.</p>}
             </div>
           )}
-          {tab === "groups" && (
+          {activeTab === "groups" && (
             <div className="simple-list">
               {groups.filter((group) => group.name.toLowerCase().includes(search.toLowerCase())).map((group) => (
                 <div className="simple-list-row" key={group.id}>
@@ -211,7 +226,7 @@ export default function MastersPage() {
               ))}
             </div>
           )}
-          {tab === "units" && (
+          {activeTab === "units" && (
             <div className="simple-list">
               {units.filter((unit) => unit.name.toLowerCase().includes(search.toLowerCase())).map((unit) => (
                 <div className="simple-list-row" key={unit.id}>
@@ -221,7 +236,7 @@ export default function MastersPage() {
               ))}
             </div>
           )}
-          {tab === "stock-groups" && (
+          {activeTab === "stock-groups" && (
             <div className="simple-list">
               {stockGroups.filter((group) => group.name.toLowerCase().includes(search.toLowerCase())).map((group) => (
                 <div className="simple-list-row" key={group.id}>
@@ -235,7 +250,7 @@ export default function MastersPage() {
         <section className="panel master-form-panel">
           <p className="eyebrow">ADD NEW</p>
           <h2>{formTitle(tab)}</h2>
-          {tab === "ledgers" && (
+          {activeTab === "ledgers" && (
             <KeyboardForm className="form-stack" onSubmit={(event) => submit(event, "/masters/ledgers", (form) => ({
               name: form.get("name"),
               group_id: form.get("group_id"),
@@ -258,7 +273,7 @@ export default function MastersPage() {
               <button className="button button-primary button-wide" disabled={busy}>{busy ? "Saving…" : "Create ledger"}</button>
             </KeyboardForm>
           )}
-          {tab === "groups" && (
+          {activeTab === "groups" && (
             <KeyboardForm className="form-stack" onSubmit={(event) => submit(event, "/masters/groups", (form) => ({
               name: form.get("name"),
               nature: form.get("nature"),
@@ -271,7 +286,7 @@ export default function MastersPage() {
               <button className="button button-primary button-wide" disabled={busy}>{busy ? "Saving…" : "Create account group"}</button>
             </KeyboardForm>
           )}
-          {tab === "units" && (
+          {activeTab === "units" && (
             <KeyboardForm className="form-stack" onSubmit={(event) => submit(event, "/masters/units", (form) => ({
               name: form.get("name"),
               symbol: form.get("symbol"),
@@ -281,7 +296,7 @@ export default function MastersPage() {
               <button className="button button-primary button-wide" disabled={busy}>{busy ? "Saving…" : "Create unit"}</button>
             </KeyboardForm>
           )}
-          {tab === "stock-groups" && (
+          {activeTab === "stock-groups" && (
             <KeyboardForm className="form-stack" onSubmit={(event) => submit(event, "/masters/stock-groups", (form) => ({
               name: form.get("name"),
             }), "Stock group created.")}>
@@ -289,7 +304,7 @@ export default function MastersPage() {
               <button className="button button-primary button-wide" disabled={busy}>{busy ? "Saving…" : "Create stock group"}</button>
             </KeyboardForm>
           )}
-          {tab === "items" && (
+          {activeTab === "items" && (
             <KeyboardForm className="form-stack" onSubmit={(event) => submit(event, "/masters/items", (form) => ({
               name: form.get("name"),
               sku: form.get("sku"),

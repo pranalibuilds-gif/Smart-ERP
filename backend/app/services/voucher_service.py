@@ -44,6 +44,7 @@ VOUCHER_PREFIXES = {
     VoucherType.JOURNAL: "JRN",
     VoucherType.CREDIT_NOTE: "CRN",
     VoucherType.DEBIT_NOTE: "DBN",
+    VoucherType.STOCK_TRANSFER: "TRF",
 }
 
 
@@ -205,6 +206,54 @@ def _persist_entries(
     db.flush()
 
 
+def validate_accounting_voucher_payload(
+    db: Session,
+    *,
+    company_id: UUID,
+    payload: AccountingVoucherCreate,
+) -> None:
+    entry_values = [
+        (
+            line.ledger_id,
+            _round_amount(line.debit_amount),
+            _round_amount(line.credit_amount),
+        )
+        for line in payload.entries
+    ]
+    _assert_balanced(entry_values)
+    ledger_ids = {line[0] for line in entry_values}
+    ledgers = _active_ledgers(db, company_id, ledger_ids)
+
+    if payload.voucher_type == VoucherType.CONTRA:
+        if len(entry_values) != 2 or len(ledger_ids) != 2:
+            raise BusinessRuleError("Contra voucher requires exactly two different ledgers")
+        cash_bank_names = {"Cash-in-Hand", "Bank Accounts"}
+        if any(ledgers[ledger_id][2] not in cash_bank_names for ledger_id in ledger_ids):
+            raise BusinessRuleError("Contra vouchers can only transfer between cash or bank ledgers")
+    elif payload.voucher_type == VoucherType.PAYMENT:
+        payment_credits = [
+            ledgers[ledger_id][2]
+            for ledger_id, _debit, credit in entry_values
+            if credit > 0
+        ]
+        if not payment_credits or any(
+            name not in {"Cash-in-Hand", "Bank Accounts"}
+            for name in payment_credits
+        ):
+            raise BusinessRuleError("Payment must credit at least one cash or bank ledger")
+    elif payload.voucher_type == VoucherType.RECEIPT:
+        receipt_debits = [
+            ledgers[ledger_id][2]
+            for ledger_id, debit, _credit in entry_values
+            if debit > 0
+        ]
+        if not receipt_debits or any(
+            name not in {"Cash-in-Hand", "Bank Accounts"}
+            for name in receipt_debits
+        ):
+            raise BusinessRuleError("Receipt must debit at least one cash or bank ledger")
+
+
 def _audit(
     db: Session,
     company_id: UUID,
@@ -271,6 +320,9 @@ def post_item_voucher(
             gst_ledgers = ensure_gst_ledgers(db, company_id)
         for input_line in payload.items:
             item = items[input_line.item_id]
+            warehouse_id = inventory_service.resolve_warehouse_id(
+                db, company_id, input_line.warehouse_id
+            )
             tax_percent = (
                 item.tax_percent
                 if input_line.tax_percent is None
@@ -292,6 +344,7 @@ def post_item_voucher(
             prepared_lines.append(
                 {
                     "item_id": item.id,
+                    "warehouse_id": warehouse_id,
                     "quantity": input_line.quantity,
                     "rate": input_line.rate,
                     "tax_percent": tax_percent,
@@ -376,6 +429,7 @@ def post_item_voucher(
             item_line = VoucherItemLine(
                 voucher_id=voucher.id,
                 item_id=line["item_id"],
+                warehouse_id=line["warehouse_id"],
                 quantity=line["quantity"],
                 rate=line["rate"],
                 tax_percent=line["tax_percent"],
@@ -398,6 +452,7 @@ def post_item_voucher(
                     company_id=company_id,
                     voucher_id=voucher.id,
                     item_id=line["item_id"],
+                    warehouse_id=line["warehouse_id"],
                     movement_date=payload.voucher_date,
                     quantity=line["quantity"],
                     selling_or_movement_rate=line["rate"],
@@ -409,6 +464,7 @@ def post_item_voucher(
                     company_id=company_id,
                     voucher_id=voucher.id,
                     item_id=line["item_id"],
+                    warehouse_id=line["warehouse_id"],
                     received_date=payload.voucher_date,
                     quantity=line["quantity"],
                     unit_cost=line["rate"],
@@ -726,6 +782,7 @@ def post_note_voucher(
                 voucher_id=voucher.id,
                 original_item_line_id=allocation["source_line"].id,
                 item_id=allocation["item_id"],
+                warehouse_id=allocation["source_line"].warehouse_id,
                 quantity=allocation["quantity"],
                 rate=allocation["rate"],
                 tax_percent=allocation["tax_percent"],
@@ -808,10 +865,14 @@ def post_accounting_voucher(
     company_id: UUID,
     user_id: UUID,
     payload: AccountingVoucherCreate,
+    commit: bool = True,
 ) -> dict:
     try:
         company = _locked_company(db, company_id)
         _validate_voucher_date(company, payload.voucher_date)
+        validate_accounting_voucher_payload(
+            db, company_id=company_id, payload=payload
+        )
         entry_values = [
             (
                 line.ledger_id,
@@ -820,38 +881,6 @@ def post_accounting_voucher(
             )
             for line in payload.entries
         ]
-        _assert_balanced(entry_values)
-        ledger_ids = {line[0] for line in entry_values}
-        ledgers = _active_ledgers(db, company_id, ledger_ids)
-
-        if payload.voucher_type == VoucherType.CONTRA:
-            if len(entry_values) != 2 or len(ledger_ids) != 2:
-                raise BusinessRuleError("Contra voucher requires exactly two different ledgers")
-            cash_bank_names = {"Cash-in-Hand", "Bank Accounts"}
-            if any(ledgers[ledger_id][2] not in cash_bank_names for ledger_id in ledger_ids):
-                raise BusinessRuleError("Contra vouchers can only transfer between cash or bank ledgers")
-        elif payload.voucher_type == VoucherType.PAYMENT:
-            payment_credits = [
-                ledgers[ledger_id][2]
-                for ledger_id, _debit, credit in entry_values
-                if credit > 0
-            ]
-            if not payment_credits or any(
-                name not in {"Cash-in-Hand", "Bank Accounts"}
-                for name in payment_credits
-            ):
-                raise BusinessRuleError("Payment must credit at least one cash or bank ledger")
-        elif payload.voucher_type == VoucherType.RECEIPT:
-            receipt_debits = [
-                ledgers[ledger_id][2]
-                for ledger_id, debit, _credit in entry_values
-                if debit > 0
-            ]
-            if not receipt_debits or any(
-                name not in {"Cash-in-Hand", "Bank Accounts"}
-                for name in receipt_debits
-            ):
-                raise BusinessRuleError("Receipt must debit at least one cash or bank ledger")
 
         total_amount = sum((line[1] for line in entry_values), ZERO)
         voucher = _new_voucher(
@@ -875,7 +904,10 @@ def post_accounting_voucher(
                 "voucher_number": voucher.voucher_number,
             },
         )
-        _commit_or_raise(db)
+        if commit:
+            _commit_or_raise(db)
+        else:
+            db.flush()
         return get_voucher(db, company_id, voucher.id)
     except Exception:
         db.rollback()
@@ -904,6 +936,10 @@ def reverse_voucher(
             raise NotFoundError("Voucher not found")
         if original.is_reversed:
             raise BusinessRuleError("Voucher has already been reversed")
+        if original.voucher_type == VoucherType.STOCK_TRANSFER:
+            raise BusinessRuleError(
+                "Stock transfers must be reversed with a separate stock transfer"
+            )
         if original.original_voucher_id is not None:
             source_type = db.scalar(
                 select(Voucher.voucher_type).where(
@@ -980,6 +1016,7 @@ def reverse_voucher(
                 voucher_id=reversal.id,
                 original_item_line_id=original_line.id,
                 item_id=original_line.item_id,
+                warehouse_id=original_line.warehouse_id,
                 quantity=original_line.quantity,
                 rate=original_line.rate,
                 tax_percent=original_line.tax_percent,

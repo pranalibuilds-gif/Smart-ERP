@@ -2,16 +2,19 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
-from sqlalchemy import Numeric, cast, func, select
+from sqlalchemy import Numeric, cast, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
     BusinessRuleError,
+    ConflictError,
     InsufficientStockError,
     NotFoundError,
     StockLayerLockedOrConsumedError,
 )
 from app.models.accounting import Ledger
+from app.models.audit import AuditLog
 from app.models.company import Company
 from app.models.inventory import (
     FifoConsumption,
@@ -20,11 +23,14 @@ from app.models.inventory import (
     StockDirection,
     StockItem,
     StockLayer,
+    Warehouse,
 )
-from app.models.voucher import Voucher, VoucherItemLine
+from app.models.voucher import Voucher, VoucherItemLine, VoucherType
+from app.schemas.inventory import StockTransferCreate, WarehouseCreate, WarehouseUpdate
 
 
 FOUR_PLACES = Decimal("0.0001")
+ZERO = Decimal("0")
 
 
 def _validate_positive_quantity(quantity: Decimal) -> None:
@@ -45,8 +51,12 @@ def _company_and_voucher(
     db: Session, company_id: UUID, voucher_id: UUID
 ) -> tuple[Company, Voucher]:
     db.flush()
-    company = db.get(Company, company_id)
-    if company is None or not company.is_active:
+    company = db.scalar(
+        select(Company)
+        .where(Company.id == company_id, Company.is_active.is_(True))
+        .with_for_update()
+    )
+    if company is None:
         raise NotFoundError("Company not found")
     voucher = db.scalar(
         select(Voucher).where(
@@ -76,12 +86,34 @@ def _stock_item(
     return item
 
 
+def resolve_warehouse_id(
+    db: Session,
+    company_id: UUID,
+    warehouse_id: UUID | None = None,
+) -> UUID:
+    query = select(Warehouse.id).where(
+        Warehouse.company_id == company_id,
+        Warehouse.is_active.is_(True),
+    )
+    if warehouse_id is None:
+        query = query.where(Warehouse.is_default.is_(True))
+        not_found_detail = "Default warehouse not found for this company"
+    else:
+        query = query.where(Warehouse.id == warehouse_id)
+        not_found_detail = "Active warehouse not found in this company"
+    resolved_id = db.scalar(query)
+    if resolved_id is None:
+        raise NotFoundError(not_found_detail)
+    return resolved_id
+
+
 def record_stock_in(
     db: Session,
     *,
     company_id: UUID,
     voucher_id: UUID,
     item_id: UUID,
+    warehouse_id: UUID | None = None,
     received_date: date,
     quantity: Decimal,
     unit_cost: Decimal,
@@ -92,6 +124,7 @@ def record_stock_in(
     company, voucher = _company_and_voucher(db, company_id, voucher_id)
     if received_date != voucher.voucher_date:
         raise BusinessRuleError("Stock receipt date must match its voucher date")
+    warehouse_id = resolve_warehouse_id(db, company_id, warehouse_id)
     _stock_item(db, company_id, item_id, require_active=True)
     if voucher_item_line_id is not None:
         _validate_voucher_item_line(
@@ -102,6 +135,7 @@ def record_stock_in(
         company_id=company_id,
         voucher_id=voucher_id,
         item_id=item_id,
+        warehouse_id=warehouse_id,
         direction=StockDirection.IN,
         voucher_item_line_id=voucher_item_line_id,
         quantity=quantity,
@@ -114,6 +148,7 @@ def record_stock_in(
         StockLayer(
             company_id=company_id,
             item_id=item_id,
+            warehouse_id=warehouse_id,
             source_voucher_id=voucher_id,
             source_inventory_transaction_id=transaction.id,
             received_date=received_date,
@@ -132,6 +167,7 @@ def record_stock_out(
     company_id: UUID,
     voucher_id: UUID,
     item_id: UUID,
+    warehouse_id: UUID | None = None,
     movement_date: date,
     quantity: Decimal,
     selling_or_movement_rate: Decimal | None = None,
@@ -143,6 +179,7 @@ def record_stock_out(
     _, voucher = _company_and_voucher(db, company_id, voucher_id)
     if movement_date != voucher.voucher_date:
         raise BusinessRuleError("Stock movement date must match its voucher date")
+    warehouse_id = resolve_warehouse_id(db, company_id, warehouse_id)
     item = _stock_item(db, company_id, item_id, require_active=True)
     if voucher_item_line_id is not None:
         _validate_voucher_item_line(
@@ -155,6 +192,7 @@ def record_stock_out(
             .where(
                 StockLayer.company_id == company_id,
                 StockLayer.item_id == item_id,
+                StockLayer.warehouse_id == warehouse_id,
                 StockLayer.remaining_qty > 0,
                 StockLayer.received_date <= movement_date,
             )
@@ -189,6 +227,7 @@ def record_stock_out(
         company_id=company_id,
         voucher_id=voucher_id,
         item_id=item_id,
+        warehouse_id=warehouse_id,
         direction=StockDirection.OUT,
         voucher_item_line_id=voucher_item_line_id,
         quantity=quantity,
@@ -331,6 +370,7 @@ def restore_from_outward_transaction(
         company_id=company_id,
         voucher_id=reversal_voucher_id,
         item_id=original.item_id,
+        warehouse_id=original.warehouse_id,
         direction=StockDirection.IN,
         voucher_item_line_id=voucher_item_line_id,
         quantity=target_qty,
@@ -418,6 +458,7 @@ def reverse_inward_layer(
         company_id=company_id,
         voucher_id=reversal_voucher_id,
         item_id=original.item_id,
+        warehouse_id=layer.warehouse_id,
         direction=StockDirection.OUT,
         voucher_item_line_id=voucher_item_line_id,
         quantity=target_qty,
@@ -519,6 +560,7 @@ def reverse_restoration_transaction(
         company_id=company_id,
         voucher_id=reversal_voucher_id,
         item_id=original.item_id,
+        warehouse_id=original.warehouse_id,
         direction=StockDirection.OUT,
         voucher_item_line_id=voucher_item_line_id,
         quantity=target_qty,
@@ -543,8 +585,13 @@ def reverse_restoration_transaction(
 
 
 def get_item_fifo_valuation(
-    db: Session, *, company_id: UUID, item_id: UUID | None = None
+    db: Session,
+    *,
+    company_id: UUID,
+    item_id: UUID | None = None,
+    warehouse_id: UUID | None = None,
 ) -> list[dict]:
+    warehouse_id = resolve_warehouse_id(db, company_id, warehouse_id)
     query = (
         select(
             StockItem.id.label("item_id"),
@@ -562,6 +609,7 @@ def get_item_fifo_valuation(
             StockLayer,
             (StockLayer.item_id == StockItem.id)
             & (StockLayer.company_id == company_id)
+            & (StockLayer.warehouse_id == warehouse_id)
             & (StockLayer.remaining_qty > 0),
         )
         .where(StockItem.company_id == company_id)
@@ -580,3 +628,270 @@ def get_item_fifo_valuation(
         }
         for row in db.execute(query)
     ]
+
+
+def list_warehouses(db: Session, company_id: UUID) -> list[Warehouse]:
+    return list(
+        db.scalars(
+            select(Warehouse)
+            .where(Warehouse.company_id == company_id)
+            .order_by(
+                Warehouse.is_default.desc(),
+                Warehouse.is_active.desc(),
+                Warehouse.name,
+            )
+        )
+    )
+
+
+def create_warehouse(
+    db: Session,
+    company_id: UUID,
+    payload: WarehouseCreate,
+) -> Warehouse:
+    company = db.scalar(
+        select(Company)
+        .where(Company.id == company_id, Company.is_active.is_(True))
+        .with_for_update()
+    )
+    if company is None:
+        raise NotFoundError("Active company not found")
+    values = payload.model_dump()
+    _ensure_warehouse_name_and_code_available(db, company_id, values)
+    warehouse = Warehouse(
+        company_id=company_id,
+        is_default=False,
+        is_active=True,
+        **values,
+    )
+    db.add(warehouse)
+    _save_warehouse(db)
+    db.refresh(warehouse)
+    return warehouse
+
+
+def update_warehouse(
+    db: Session,
+    company_id: UUID,
+    warehouse_id: UUID,
+    payload: WarehouseUpdate,
+) -> Warehouse:
+    company = db.scalar(
+        select(Company)
+        .where(Company.id == company_id, Company.is_active.is_(True))
+        .with_for_update()
+    )
+    if company is None:
+        raise NotFoundError("Active company not found")
+    warehouse = db.scalar(
+        select(Warehouse)
+        .where(
+            Warehouse.id == warehouse_id,
+            Warehouse.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if warehouse is None:
+        raise NotFoundError("Warehouse not found")
+
+    changes = payload.model_dump(exclude_unset=True)
+    for field in ("name", "code", "is_default", "is_active"):
+        if field in changes and changes[field] is None:
+            raise BusinessRuleError(f"{field} cannot be null")
+    _ensure_warehouse_name_and_code_available(
+        db, company_id, changes, exclude_id=warehouse.id
+    )
+    next_is_default = changes.get("is_default", warehouse.is_default)
+    next_is_active = changes.get("is_active", warehouse.is_active)
+    if next_is_default and not next_is_active:
+        raise BusinessRuleError("An inactive warehouse cannot be the default")
+    if warehouse.is_default and not next_is_default:
+        raise BusinessRuleError("Set another warehouse as default before unsetting this one")
+    if warehouse.is_default and not next_is_active:
+        raise BusinessRuleError("Set another warehouse as default before deactivating this one")
+    if next_is_default:
+        db.execute(
+            update(Warehouse)
+            .where(
+                Warehouse.company_id == company_id,
+                Warehouse.id != warehouse.id,
+                Warehouse.is_default.is_(True),
+            )
+            .values(is_default=False)
+        )
+    for field, value in changes.items():
+        setattr(warehouse, field, value)
+    _save_warehouse(db)
+    db.refresh(warehouse)
+    return warehouse
+
+
+def _ensure_warehouse_name_and_code_available(
+    db: Session,
+    company_id: UUID,
+    values: dict,
+    *,
+    exclude_id: UUID | None = None,
+) -> None:
+    for field, detail in (
+        ("name", "Warehouse name already exists in this company"),
+        ("code", "Warehouse code already exists in this company"),
+    ):
+        value = values.get(field)
+        if value is None:
+            continue
+        query = select(Warehouse.id).where(
+            Warehouse.company_id == company_id,
+            func.lower(getattr(Warehouse, field)) == value.lower(),
+        )
+        if exclude_id is not None:
+            query = query.where(Warehouse.id != exclude_id)
+        if db.scalar(query) is not None:
+            raise ConflictError(detail)
+
+
+def _save_warehouse(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        constraint_name = getattr(
+            getattr(error.orig, "diag", None), "constraint_name", ""
+        )
+        if constraint_name in {
+            "uq_warehouse_company_code",
+            "uq_warehouse_company_name",
+        }:
+            raise ConflictError("Warehouse name or code already exists in this company") from error
+        raise
+
+
+def transfer_stock(
+    db: Session,
+    *,
+    company_id: UUID,
+    user_id: UUID,
+    payload: StockTransferCreate,
+) -> dict:
+    try:
+        company = db.scalar(
+            select(Company)
+            .where(Company.id == company_id, Company.is_active.is_(True))
+            .with_for_update()
+        )
+        if company is None:
+            raise NotFoundError("Active company not found")
+        if not company.fy_start <= payload.transfer_date <= company.fy_end:
+            raise BusinessRuleError("Transfer date is outside the company's financial year")
+        if payload.source_warehouse_id == payload.destination_warehouse_id:
+            raise BusinessRuleError("Source and destination warehouses must differ")
+
+        source_warehouse_id = resolve_warehouse_id(
+            db, company_id, payload.source_warehouse_id
+        )
+        destination_warehouse_id = resolve_warehouse_id(
+            db, company_id, payload.destination_warehouse_id
+        )
+        voucher = Voucher(
+            company_id=company_id,
+            voucher_type=VoucherType.STOCK_TRANSFER,
+            voucher_number=_next_transfer_number(db, company_id),
+            voucher_date=payload.transfer_date,
+            narration=payload.narration or "Inter-warehouse stock transfer",
+            total_amount=ZERO,
+            created_by=user_id,
+        )
+        db.add(voucher)
+        db.flush()
+        source_transaction, total_value = record_stock_out(
+            db,
+            company_id=company_id,
+            voucher_id=voucher.id,
+            item_id=payload.item_id,
+            warehouse_id=source_warehouse_id,
+            movement_date=payload.transfer_date,
+            quantity=payload.quantity,
+        )
+        cost_slices = list(
+            db.execute(
+                select(FifoConsumption, StockLayer)
+                .join(StockLayer, StockLayer.id == FifoConsumption.stock_layer_id)
+                .where(
+                    FifoConsumption.inventory_transaction_id == source_transaction.id
+                )
+                .order_by(
+                    StockLayer.received_date,
+                    StockLayer.created_at,
+                    StockLayer.id,
+                )
+            )
+        )
+        for consumption, _source_layer in cost_slices:
+            record_stock_in(
+                db,
+                company_id=company_id,
+                voucher_id=voucher.id,
+                item_id=payload.item_id,
+                warehouse_id=destination_warehouse_id,
+                received_date=payload.transfer_date,
+                quantity=consumption.quantity_consumed,
+                unit_cost=consumption.unit_cost,
+            )
+        if sum(
+            (consumption.quantity_consumed for consumption, _layer in cost_slices),
+            ZERO,
+        ) != payload.quantity:
+            raise RuntimeError("FIFO transfer allocations do not match requested quantity")
+
+        db.add(
+            AuditLog(
+                company_id=company_id,
+                user_id=user_id,
+                action="stock.transferred",
+                entity_type="voucher",
+                entity_id=voucher.id,
+                details={
+                    "item_id": str(payload.item_id),
+                    "source_warehouse_id": str(source_warehouse_id),
+                    "destination_warehouse_id": str(destination_warehouse_id),
+                    "quantity": str(payload.quantity),
+                    "total_value": str(total_value),
+                },
+            )
+        )
+        db.commit()
+        return {
+            "voucher_id": voucher.id,
+            "voucher_number": voucher.voucher_number,
+            "voucher_date": voucher.voucher_date,
+            "item_id": payload.item_id,
+            "source_warehouse_id": source_warehouse_id,
+            "destination_warehouse_id": destination_warehouse_id,
+            "quantity": payload.quantity,
+            "total_value": total_value,
+        }
+    except IntegrityError as error:
+        db.rollback()
+        constraint_name = getattr(
+            getattr(error.orig, "diag", None), "constraint_name", ""
+        )
+        if constraint_name == "uq_voucher_company_type_number":
+            raise ConflictError("Transfer voucher number already exists") from error
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _next_transfer_number(db: Session, company_id: UUID) -> str:
+    numbers = db.scalars(
+        select(Voucher.voucher_number).where(
+            Voucher.company_id == company_id,
+            Voucher.voucher_type == VoucherType.STOCK_TRANSFER,
+        )
+    )
+    highest = 0
+    for number in numbers:
+        if number.startswith("TRF-") and number[4:].isdigit():
+            highest = max(highest, int(number[4:]))
+    return f"TRF-{highest + 1:04d}"

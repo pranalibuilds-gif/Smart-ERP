@@ -11,7 +11,9 @@ from sqlalchemy import (
     Index,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -23,6 +25,36 @@ from app.models.mixins import TimestampMixin
 class StockDirection(str, enum.Enum):
     IN = "IN"
     OUT = "OUT"
+
+
+class Warehouse(TimestampMixin, Base):
+    __tablename__ = "warehouses"
+    __table_args__ = (
+        UniqueConstraint("company_id", "code", name="uq_warehouse_company_code"),
+        UniqueConstraint("company_id", "name", name="uq_warehouse_company_name"),
+        Index(
+            "uq_warehouse_company_default",
+            "company_id",
+            unique=True,
+            postgresql_where=text("is_default"),
+        ),
+    )
+
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("companies.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    code: Mapped[str] = mapped_column(String(50), nullable=False)
+    address: Mapped[str | None] = mapped_column(Text)
+    is_default: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
 
 
 class Unit(TimestampMixin, Base):
@@ -89,7 +121,13 @@ class StockLayer(TimestampMixin, Base):
         CheckConstraint("initial_qty >= 0", name="ck_stock_layer_initial_qty"),
         CheckConstraint("remaining_qty >= 0", name="ck_stock_layer_remaining_qty"),
         CheckConstraint("unit_cost >= 0", name="ck_stock_layer_unit_cost"),
-        Index("ix_stock_layer_company_item_remaining", "company_id", "item_id", "remaining_qty"),
+        Index(
+            "ix_stock_layer_company_item_warehouse_remaining",
+            "company_id",
+            "item_id",
+            "warehouse_id",
+            "remaining_qty",
+        ),
         UniqueConstraint(
             "source_inventory_transaction_id",
             name="uq_stock_layer_source_inventory_transaction",
@@ -103,6 +141,12 @@ class StockLayer(TimestampMixin, Base):
     item_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("stock_items.id", ondelete="RESTRICT"),
         index=True, nullable=False
+    )
+    warehouse_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("warehouses.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
     )
     source_voucher_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("vouchers.id", ondelete="RESTRICT")
@@ -158,6 +202,12 @@ class InventoryTransaction(TimestampMixin, Base):
     item_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("stock_items.id", ondelete="RESTRICT"),
         nullable=False
+    )
+    warehouse_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("warehouses.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
     )
     direction: Mapped[StockDirection] = mapped_column(
         Enum(StockDirection, name="stock_direction", native_enum=True),

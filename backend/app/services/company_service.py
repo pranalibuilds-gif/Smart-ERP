@@ -1,12 +1,14 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AuthorizationError, BusinessRuleError, NotFoundError
 from app.models.accounting import AccountGroup, AccountNature, BalanceType, Ledger
 from app.models.company import Company
+from app.models.inventory import Warehouse
+from app.models.membership import CompanyMembership, CompanyRole, MembershipStatus
 from app.models.user import User
 from app.schemas.company import CompanyCreate, CompanyUpdate
 from app.services.gst_service import ensure_gst_ledgers
@@ -87,6 +89,26 @@ def create_company(db: Session, owner: User, payload: CompanyCreate) -> Company:
     company = Company(owner_id=owner.id, **payload.model_dump())
     db.add(company)
     db.flush()
+    db.add(
+        CompanyMembership(
+            company_id=company.id,
+            user_id=owner.id,
+            invited_email=owner.email.lower(),
+            role=CompanyRole.OWNER,
+            status=MembershipStatus.ACTIVE,
+            invited_by=owner.id,
+        )
+    )
+    db.add(
+        Warehouse(
+            company_id=company.id,
+            name="Main Warehouse",
+            code="MAIN",
+            is_default=True,
+            is_active=True,
+        )
+    )
+    db.flush()
     seed_default_coa(db, company.id)
     ensure_gst_ledgers(db, company.id)
     db.commit()
@@ -98,7 +120,24 @@ def list_companies(db: Session, owner: User) -> list[Company]:
     return list(
         db.scalars(
             select(Company)
-            .where(Company.owner_id == owner.id, Company.is_active.is_(True))
+            .outerjoin(
+                CompanyMembership,
+                CompanyMembership.company_id == Company.id,
+            )
+            .where(
+                Company.is_active.is_(True),
+                or_(
+                    and_(
+                        Company.owner_id == owner.id,
+                        CompanyMembership.id.is_(None),
+                    ),
+                    and_(
+                        CompanyMembership.user_id == owner.id,
+                        CompanyMembership.status == MembershipStatus.ACTIVE,
+                    ),
+                ),
+            )
+            .distinct()
             .order_by(Company.created_at)
         )
     )
@@ -106,11 +145,27 @@ def list_companies(db: Session, owner: User) -> list[Company]:
 
 def get_owned_company(db: Session, owner: User, company_id: UUID) -> Company:
     company = db.scalar(
-        select(Company).where(
-            Company.id == company_id,
-            Company.owner_id == owner.id,
-            Company.is_active.is_(True),
+        select(Company)
+        .outerjoin(
+            CompanyMembership,
+            CompanyMembership.company_id == Company.id,
         )
+        .where(
+            Company.id == company_id,
+            Company.is_active.is_(True),
+            or_(
+                and_(
+                    Company.owner_id == owner.id,
+                    CompanyMembership.id.is_(None),
+                ),
+                and_(
+                    CompanyMembership.user_id == owner.id,
+                    CompanyMembership.role == CompanyRole.OWNER,
+                    CompanyMembership.status == MembershipStatus.ACTIVE,
+                ),
+            ),
+        )
+        .distinct()
     )
     if company is None:
         raise NotFoundError("Company not found")

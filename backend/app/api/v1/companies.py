@@ -3,7 +3,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_company, get_current_user, require_admin
+from app.api.deps import (
+    get_current_company,
+    get_current_user,
+    require_admin,
+    require_company_permission,
+)
 from app.core.database import get_db
 from app.models.company import Company
 from app.models.user import User
@@ -52,6 +57,7 @@ def get_company(
 def patch_company(
     company_id: UUID,
     payload: CompanyUpdate,
+    _company: Company = Depends(require_company_permission("company:manage")),
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> Company:
@@ -61,6 +67,7 @@ def patch_company(
 @router.delete("/{company_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_company(
     company_id: UUID,
+    _company: Company = Depends(require_company_permission("company:manage")),
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> None:

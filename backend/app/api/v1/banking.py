@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_company, get_current_user
+from app.api.deps import get_current_user, require_permission
 from app.core.database import get_db
 from app.core.exceptions import NotFoundError
 from app.models.banking import BankStatementLine
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/banking", tags=["banking"])
 @router.post("/cheques", response_model=ChequeResponse, status_code=201)
 def create_cheque(
     payload: ChequeCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:write")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ChequeRecord:
@@ -46,7 +46,7 @@ def list_cheques(
     date_from: date | None = None,
     date_to: date | None = None,
     is_pdc: bool | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:read")),
     db: Session = Depends(get_db),
 ):
     query = select(ChequeRecord).where(ChequeRecord.company_id == company.id)
@@ -70,7 +70,7 @@ def list_cheques(
 @router.get("/cheques/{cheque_id}", response_model=ChequeResponse)
 def get_cheque(
     cheque_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:read")),
     db: Session = Depends(get_db),
 ) -> ChequeRecord:
     return banking_service.get_cheque(db, company, cheque_id)
@@ -80,7 +80,7 @@ def get_cheque(
 def update_cheque_status(
     cheque_id: UUID,
     payload: ChequeStatusUpdate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:write")),
     db: Session = Depends(get_db),
 ) -> ChequeRecord:
     return banking_service.update_cheque_status(
@@ -92,7 +92,7 @@ def update_cheque_status(
 async def import_statement(
     bank_ledger_id: UUID,
     file: UploadFile = File(...),
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:write")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> StatementImportResponse:
@@ -111,7 +111,7 @@ def list_statements(
     status: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:read")),
     db: Session = Depends(get_db),
 ):
     query = select(BankStatementLine).where(
@@ -131,7 +131,7 @@ def list_statements(
 def match_statement(
     line_id: UUID,
     payload: MatchRequest,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:write")),
     db: Session = Depends(get_db),
 ):
     return banking_service.match_statement_line(
@@ -146,7 +146,7 @@ def match_statement(
 @router.post("/statements/{line_id}/unmatch")
 def unmatch_statement(
     line_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:write")),
     db: Session = Depends(get_db),
 ):
     return banking_service.unmatch_statement_line(db, company, line_id)
@@ -155,7 +155,7 @@ def unmatch_statement(
 @router.post("/statements/{line_id}/ignore")
 def ignore_statement(
     line_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:write")),
     db: Session = Depends(get_db),
 ):
     return banking_service.ignore_statement_line(db, company, line_id)
@@ -165,7 +165,7 @@ def ignore_statement(
 def reconciliation_summary(
     bank_ledger_id: UUID,
     as_of_date: date | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("banking:read")),
     db: Session = Depends(get_db),
 ) -> BrsSummaryResponse:
     return banking_service.get_brs_summary(

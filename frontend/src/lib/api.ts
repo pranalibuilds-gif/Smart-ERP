@@ -2,12 +2,28 @@ import type {
   BankStatementLine,
   BrsSummary,
   Cheque,
+  AuditLogEntry,
+  CompanyMember,
+  CompanyRole,
+  EmailOutboxEntry,
+  GlobalSearchResult,
   GstRegister,
   GstSummary,
+  InventoryMovement,
+  RecurringRunResult,
+  RecurringStatus,
+  RecurringTemplate,
+  RecurringTemplateCreateInput,
+  RecurringTemplateUpdateInput,
   SalesDocument,
   SalesDocumentCreateInput,
   SalesDocumentLine,
   SalesDocumentUpdateInput,
+  StockLayer,
+  StockTransferInput,
+  StockTransferResult,
+  StockSummary,
+  Warehouse,
 } from "@/lib/types";
 
 export const TOKEN_STORAGE_KEY = "smarterp.access_token";
@@ -307,4 +323,167 @@ export function convertSalesDocument(
     method: "POST",
     body: JSON.stringify({ voucher_date: voucherDate }),
   });
+}
+
+export function listMembers(): Promise<CompanyMember[]> {
+  return api("/members");
+}
+
+export function inviteMember(payload: {
+  email: string;
+  role: CompanyRole;
+}): Promise<CompanyMember> {
+  return api("/members/invite", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateMemberRole(
+  membershipId: string,
+  role: CompanyRole,
+): Promise<CompanyMember> {
+  return api(`/members/${membershipId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+}
+
+export function revokeMember(membershipId: string): Promise<CompanyMember> {
+  return api(`/members/${membershipId}`, { method: "DELETE" });
+}
+
+export function listAuditLogs(params: {
+  action?: string;
+  entity_type?: string;
+  date_from?: string;
+  date_to?: string;
+  limit?: number;
+} = {}): Promise<AuditLogEntry[]> {
+  return api(`/audit-logs${queryString(Object.fromEntries(
+    Object.entries(params).map(([key, value]) => [
+      key,
+      value === undefined ? undefined : String(value),
+    ]),
+  ))}`);
+}
+
+export function listWarehouses(): Promise<Warehouse[]> {
+  return api("/inventory/warehouses");
+}
+
+export function createWarehouse(payload: {
+  name: string;
+  code: string;
+  address?: string | null;
+}): Promise<Warehouse> {
+  return api("/inventory/warehouses", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateWarehouse(
+  warehouseId: string,
+  payload: Partial<Pick<Warehouse, "name" | "code" | "address" | "is_default" | "is_active">>,
+): Promise<Warehouse> {
+  return api(`/inventory/warehouses/${warehouseId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createStockTransfer(
+  payload: StockTransferInput,
+): Promise<StockTransferResult> {
+  return api("/inventory/transfers", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getStockSummary(
+  asOfDate?: string,
+  warehouseId?: string,
+): Promise<StockSummary> {
+  return api(`/reports/stock-summary${queryString({
+    as_of_date: asOfDate,
+    warehouse_id: warehouseId,
+  })}`);
+}
+
+export function listStockLayers(params: {
+  item_id?: string;
+  warehouse_id?: string;
+} = {}): Promise<StockLayer[]> {
+  return api(`/inventory/stock-layers${queryString(params)}`);
+}
+
+export function listInventoryMovements(params: {
+  item_id?: string;
+  warehouse_id?: string;
+  start_date?: string;
+  end_date?: string;
+} = {}): Promise<InventoryMovement[]> {
+  return api(`/inventory/movements${queryString(params)}`);
+}
+
+export function listRecurringTemplates(params: {
+  status?: RecurringStatus;
+  due_only?: boolean;
+  as_of_date?: string;
+} = {}): Promise<RecurringTemplate[]> {
+  return api(`/recurring-templates${queryString(Object.fromEntries(
+    Object.entries(params).map(([key, value]) => [
+      key,
+      value === undefined ? undefined : String(value),
+    ]),
+  ))}`);
+}
+
+export function createRecurringTemplate(
+  payload: RecurringTemplateCreateInput,
+): Promise<RecurringTemplate> {
+  return api("/recurring-templates", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateRecurringTemplate(
+  templateId: string,
+  payload: RecurringTemplateUpdateInput,
+): Promise<RecurringTemplate> {
+  return api(`/recurring-templates/${templateId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function runRecurringTemplate(
+  templateId: string,
+  runDate?: string,
+): Promise<RecurringRunResult> {
+  return api(`/recurring-templates/${templateId}/run${queryString({
+    run_date: runDate,
+  })}`, { method: "POST" });
+}
+
+export function runDueRecurringTemplates(
+  asOfDate?: string,
+): Promise<{ results: RecurringRunResult[] }> {
+  return api(`/recurring-templates/run-due${queryString({
+    as_of_date: asOfDate,
+  })}`, { method: "POST" });
+}
+
+export function globalSearch(
+  query: string,
+  limit = 5,
+): Promise<GlobalSearchResult[]> {
+  return api(`/search${queryString({ q: query, limit: String(limit) })}`);
+}
+
+export function listEmailOutbox(): Promise<EmailOutboxEntry[]> {
+  return api("/exports/outbox");
 }

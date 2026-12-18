@@ -21,6 +21,7 @@ VoucherNumber = Annotated[
 
 class VoucherItemInput(BaseModel):
     item_id: UUID
+    warehouse_id: UUID | None = None
     quantity: PositiveQuantity
     rate: NonNegativeMoney
     tax_percent: NonNegativeMoney | None = None
@@ -97,6 +98,7 @@ class VoucherItemLineResponse(BaseModel):
 
     id: UUID
     item_id: UUID
+    warehouse_id: UUID
     original_item_line_id: UUID | None
     quantity: Decimal
     rate: Decimal

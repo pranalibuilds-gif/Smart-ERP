@@ -6,11 +6,9 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
-from app.main import app
 from app.models.accounting import BalanceType, Ledger
 from app.models.user import User, UserRole
 from app.schemas.reports import ReportType
-from app.services.email_service import MockEmailService, get_email_service
 
 
 def create_workspace(
@@ -332,22 +330,12 @@ def test_ledger_statement_running_balances_and_invoice_pdf_email(client):
         json={"recipient_email": "customer@example.com"},
     )
     assert default_email.status_code == 202, default_email.text
-    assert default_email.json()["status"] == "queued_disabled"
-
-    mock_email = MockEmailService()
-    app.dependency_overrides[get_email_service] = lambda: mock_email
-    try:
-        mocked = client.post(
-            f"/api/v1/exports/invoices/{sale['id']}/email",
-            headers=workspace["headers"],
-            json={"recipient_email": "customer@example.com"},
-        )
-    finally:
-        app.dependency_overrides.pop(get_email_service, None)
-    assert mocked.status_code == 202, mocked.text
-    assert mocked.json()["status"] == "queued_mock"
-    assert len(mock_email.sent_invoices) == 1
-    assert mock_email.sent_invoices[0]["pdf_bytes"].startswith(b"%PDF-")
+    assert default_email.json()["status"] == "queued"
+    outbox = client.get("/api/v1/exports/outbox", headers=workspace["headers"])
+    assert outbox.status_code == 200, outbox.text
+    assert len(outbox.json()) == 1
+    assert outbox.json()[0]["status"] == "PENDING"
+    assert outbox.json()[0]["attempts"] == 0
 
     credit_note = client.post(
         "/api/v1/vouchers/credit-notes",

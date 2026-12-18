@@ -12,6 +12,7 @@ export function useKeyboardShortcuts() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
       if (event.ctrlKey && event.key.toLowerCase() === "s") {
         event.preventDefault();
         const form = Array.from(

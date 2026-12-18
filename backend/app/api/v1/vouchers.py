@@ -4,7 +4,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_company, get_current_user, require_admin
+from app.api.deps import (
+    get_current_user,
+    require_admin,
+    require_permission,
+)
 from app.core.database import get_db
 from app.models.company import Company
 from app.models.user import User
@@ -26,7 +30,7 @@ router = APIRouter(prefix="/vouchers", tags=["vouchers"])
 @router.post("/sales", response_model=VoucherResponse, status_code=status.HTTP_201_CREATED)
 def post_sales(
     payload: ItemVoucherCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("voucher:sales")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -46,7 +50,7 @@ def post_sales(
 )
 def post_purchase(
     payload: ItemVoucherCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("voucher:accounting")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -66,7 +70,7 @@ def post_purchase(
 )
 def post_credit_note(
     payload: NoteVoucherCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("voucher:sales")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -86,7 +90,7 @@ def post_credit_note(
 )
 def post_debit_note(
     payload: NoteVoucherCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("voucher:accounting")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -106,7 +110,7 @@ def post_debit_note(
 )
 def post_accounting(
     payload: AccountingVoucherCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("voucher:accounting")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -125,7 +129,7 @@ def get_vouchers(
     date_to: date | None = None,
     party_ledger_id: UUID | None = None,
     include_reversed: bool = False,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("voucher:read")),
     db: Session = Depends(get_db),
 ):
     return voucher_service.list_vouchers(
@@ -142,7 +146,7 @@ def get_vouchers(
 @router.get("/{voucher_id}", response_model=VoucherResponse)
 def get_voucher(
     voucher_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("voucher:read")),
     db: Session = Depends(get_db),
 ) -> dict:
     return voucher_service.get_voucher(db, company.id, voucher_id)
@@ -155,7 +159,7 @@ def get_voucher(
 def reverse(
     voucher_id: UUID,
     payload: VoucherReverseRequest,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("voucher:reverse")),
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:

@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_company
+from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.company import Company
 from app.schemas.reports import (
@@ -27,7 +27,7 @@ def gst_register(
     date_from: date | None = None,
     date_to: date | None = None,
     section: str = "all",
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("reports:read")),
     db: Session = Depends(get_db),
 ) -> GstRegisterResponse:
     return report_service.get_gst_register(
@@ -39,7 +39,7 @@ def gst_register(
 def gst_summary(
     date_from: date | None = None,
     date_to: date | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("reports:read")),
     db: Session = Depends(get_db),
 ) -> GstSummaryResponse:
     return report_service.get_gst_summary(db, company, date_from, date_to)
@@ -48,7 +48,7 @@ def gst_summary(
 @router.get("/trial-balance", response_model=TrialBalanceResponse)
 def trial_balance(
     as_of_date: date | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("reports:read")),
     db: Session = Depends(get_db),
 ) -> TrialBalanceResponse:
     return report_service.get_trial_balance(db, company, as_of_date)
@@ -57,7 +57,7 @@ def trial_balance(
 @router.get("/profit-loss", response_model=ProfitAndLossResponse)
 def profit_and_loss(
     as_of_date: date | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("reports:read")),
     db: Session = Depends(get_db),
 ) -> ProfitAndLossResponse:
     return report_service.get_profit_and_loss(db, company, as_of_date)
@@ -66,7 +66,7 @@ def profit_and_loss(
 @router.get("/balance-sheet", response_model=BalanceSheetResponse)
 def balance_sheet(
     as_of_date: date | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("reports:read")),
     db: Session = Depends(get_db),
 ) -> BalanceSheetResponse:
     return report_service.get_balance_sheet(db, company, as_of_date)
@@ -75,10 +75,13 @@ def balance_sheet(
 @router.get("/stock-summary", response_model=StockSummaryResponse)
 def stock_summary(
     as_of_date: date | None = None,
-    company: Company = Depends(get_current_company),
+    warehouse_id: UUID | None = None,
+    company: Company = Depends(require_permission("reports:read")),
     db: Session = Depends(get_db),
 ) -> StockSummaryResponse:
-    return report_service.get_stock_summary(db, company, as_of_date)
+    return report_service.get_stock_summary(
+        db, company, as_of_date, warehouse_id
+    )
 
 
 @router.get(
@@ -89,7 +92,7 @@ def ledger_statement(
     ledger_id: UUID,
     date_from: date | None = None,
     as_of_date: date | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("reports:read")),
     db: Session = Depends(get_db),
 ) -> LedgerStatementResponse:
     return report_service.get_ledger_statement(

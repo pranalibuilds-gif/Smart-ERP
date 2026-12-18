@@ -19,6 +19,7 @@ from app.schemas.masters import (
     StockItemUpdate,
     UnitCreate,
 )
+from app.services.inventory_service import resolve_warehouse_id
 
 
 def _raise_on_unique_conflict(error: IntegrityError) -> None:
@@ -358,6 +359,7 @@ def create_stock_item(
             StockLayer(
                 company_id=company.id,
                 item_id=item.id,
+                warehouse_id=resolve_warehouse_id(db, company.id),
                 source_voucher_id=None,
                 received_date=company.fy_start,
                 initial_qty=payload.opening_quantity,

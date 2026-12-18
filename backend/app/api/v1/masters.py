@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_company, require_admin
+from app.api.deps import require_admin, require_permission
 from app.core.database import get_db
 from app.models.company import Company
 from app.models.user import User
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/masters", tags=["masters"])
 @router.get("/groups", response_model=list[AccountGroupResponse])
 def get_groups(
     search: str | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:read")),
     db: Session = Depends(get_db),
 ):
     return master_service.list_groups(db, company.id, search)
@@ -43,7 +43,7 @@ def get_groups(
 )
 def post_group(
     payload: AccountGroupCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     db: Session = Depends(get_db),
 ):
     return master_service.create_group(db, company.id, payload)
@@ -54,7 +54,7 @@ def get_ledgers(
     search: str | None = None,
     group_id: UUID | None = None,
     include_inactive: bool = False,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:read")),
     db: Session = Depends(get_db),
 ):
     return master_service.list_ledgers(
@@ -69,7 +69,7 @@ def get_ledgers(
 )
 def post_ledger(
     payload: LedgerCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     db: Session = Depends(get_db),
 ):
     return master_service.create_ledger(db, company.id, payload)
@@ -78,7 +78,7 @@ def post_ledger(
 @router.get("/ledgers/{ledger_id}", response_model=LedgerResponse)
 def get_ledger(
     ledger_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:read")),
     db: Session = Depends(get_db),
 ):
     return master_service.get_ledger(db, company.id, ledger_id)
@@ -88,7 +88,7 @@ def get_ledger(
 def patch_ledger(
     ledger_id: UUID,
     payload: LedgerUpdate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     db: Session = Depends(get_db),
 ):
     return master_service.update_ledger(db, company.id, ledger_id, payload)
@@ -97,7 +97,7 @@ def patch_ledger(
 @router.delete("/ledgers/{ledger_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_ledger(
     ledger_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     _admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
@@ -108,7 +108,7 @@ def delete_ledger(
 @router.get("/units", response_model=list[UnitResponse])
 def get_units(
     search: str | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:read")),
     db: Session = Depends(get_db),
 ):
     return master_service.list_units(db, company.id, search)
@@ -121,7 +121,7 @@ def get_units(
 )
 def post_unit(
     payload: UnitCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     db: Session = Depends(get_db),
 ):
     return master_service.create_unit(db, company.id, payload)
@@ -130,7 +130,7 @@ def post_unit(
 @router.get("/stock-groups", response_model=list[StockGroupResponse])
 def get_stock_groups(
     search: str | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:read")),
     db: Session = Depends(get_db),
 ):
     return master_service.list_stock_groups(db, company.id, search)
@@ -143,7 +143,7 @@ def get_stock_groups(
 )
 def post_stock_group(
     payload: StockGroupCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     db: Session = Depends(get_db),
 ):
     return master_service.create_stock_group(db, company.id, payload)
@@ -154,7 +154,7 @@ def get_items(
     search: str | None = None,
     stock_group_id: UUID | None = None,
     include_inactive: bool = False,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:read")),
     db: Session = Depends(get_db),
 ):
     return master_service.list_stock_items(
@@ -169,7 +169,7 @@ def get_items(
 )
 def post_item(
     payload: StockItemCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     db: Session = Depends(get_db),
 ):
     return master_service.create_stock_item(db, company, payload)
@@ -178,7 +178,7 @@ def post_item(
 @router.get("/items/{item_id}", response_model=StockItemResponse)
 def get_item(
     item_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:read")),
     db: Session = Depends(get_db),
 ):
     return master_service.get_stock_item(db, company.id, item_id)
@@ -188,7 +188,7 @@ def get_item(
 def patch_item(
     item_id: UUID,
     payload: StockItemUpdate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     db: Session = Depends(get_db),
 ):
     return master_service.update_stock_item(db, company.id, item_id, payload)
@@ -197,7 +197,7 @@ def patch_item(
 @router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_item(
     item_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("masters:write")),
     _admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):

@@ -5,9 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
+import { useCompanyRole } from "@/hooks/useCompanyRole";
 import type { StockSummary, TrialBalance, Voucher } from "@/lib/types";
 
 export default function DashboardPage() {
+  const { role } = useCompanyRole();
   const [trial, setTrial] = useState<TrialBalance | null>(null);
   const [stock, setStock] = useState<StockSummary | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
@@ -77,6 +79,7 @@ export default function DashboardPage() {
         <KpiCard label="Receivables" value={money(receivables)} detail="Customer balances" accent="blue" />
         <KpiCard label="Payables" value={money(payables)} detail="Supplier balances" accent="amber" />
         <KpiCard label="Closing stock" value={money(stock?.total_closing_value)} detail="FIFO valuation" accent="violet" />
+        <KpiCard label="Low-stock alerts" value={String(stock?.rows.filter((row) => row.is_low_stock).length ?? "—")} detail="Items below reorder level" accent="amber" />
       </section>
 
       <section className="dashboard-grid">
@@ -135,6 +138,10 @@ export default function DashboardPage() {
         <Link href="/reports/gst-register" className="quick-link"><span>04</span><strong>GST compliance</strong><small>Register & ITC summary</small></Link>
         <Link href="/banking" className="quick-link"><span>05</span><strong>Reconcile bank</strong><small>Statements & cheques</small></Link>
         <Link href="/sales-documents" className="quick-link"><span>06</span><strong>Pre-billing</strong><small>Quotations & proforma</small></Link>
+        <Link href="/inventory/warehouses" className="quick-link"><span>07</span><strong>Warehouses</strong><small>Stock locations & transfers</small></Link>
+        <Link href="/vouchers/recurring" className="quick-link"><span>08</span><strong>Recurring vouchers</strong><small>Review scheduled entries</small></Link>
+        {(role === "OWNER" || role === "ACCOUNTANT") && <Link href="/settings/team" className="quick-link"><span>09</span><strong>Team & audit</strong><small>Membership and activity</small></Link>}
+        {(role === "OWNER" || role === "ACCOUNTANT") && <Link href="/exports/outbox" className="quick-link"><span>10</span><strong>Email outbox</strong><small>Invoice delivery status</small></Link>}
       </section>
     </div>
   );

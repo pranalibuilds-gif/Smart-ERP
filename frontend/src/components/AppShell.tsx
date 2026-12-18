@@ -5,6 +5,8 @@ import { Suspense, useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { useAuthCompany } from "@/context/AuthCompanyContext";
+import { CommandPalette } from "@/components/CommandPalette";
+import { useCompanyRole } from "@/hooks/useCompanyRole";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 const navItems = [
@@ -16,6 +18,8 @@ const navItems = [
   { href: "/reports/gst-summary", label: "GST Summary" },
   { href: "/banking", label: "Banking & Cheques" },
   { href: "/sales-documents", label: "Quotations / Proforma" },
+  { href: "/inventory/warehouses", label: "Warehouses" },
+  { href: "/vouchers/recurring", label: "Recurring vouchers" },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -33,6 +37,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
   const { token, user, activeCompany, signOut } = useAuthCompany();
   const pathname = usePathname();
   const router = useRouter();
+  const { role } = useCompanyRole();
   useKeyboardShortcuts();
 
   const authPage = pathname === "/login" || pathname === "/register";
@@ -91,7 +96,22 @@ function AppShellContent({ children }: { children: ReactNode }) {
             </button>
           </div>
           <nav className="main-nav" aria-label="Main navigation">
-            {navItems.map((item) => (
+            {navItems
+              .filter(
+                (item) =>
+                  !["/settings/team", "/exports/outbox"].includes(item.href) ||
+                  role === "OWNER" ||
+                  role === "ACCOUNTANT",
+              )
+              .concat(
+                role === "OWNER" || role === "ACCOUNTANT"
+                  ? [
+                      { href: "/settings/team", label: "Team & Audit" },
+                      { href: "/exports/outbox", label: "Email Outbox" },
+                    ]
+                  : [],
+              )
+              .map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -101,7 +121,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
               >
                 {item.label}
               </Link>
-            ))}
+              ))}
           </nav>
           <div className="sidebar-bottom">
             <div className="user-card">
@@ -135,6 +155,13 @@ function AppShellContent({ children }: { children: ReactNode }) {
               <strong>{pathname.split("/").filter(Boolean).at(-1) ?? "home"}</strong>
             </div>
             <div className="topbar-actions">
+              <button
+                className="global-search-trigger"
+                onClick={() => document.dispatchEvent(new Event("smarterp:open-search"))}
+                type="button"
+              >
+                <span>⌕ Search</span><kbd>Ctrl K</kbd>
+              </button>
               <span className="online-indicator">API workspace</span>
               <span className="shortcut-hint">
                 <kbd>Ctrl</kbd> + <kbd>S</kbd> save
@@ -146,6 +173,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      {token && !authPage && <CommandPalette />}
     </div>
   );
 }

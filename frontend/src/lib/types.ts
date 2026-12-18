@@ -1,6 +1,11 @@
 export type UserRole = "admin" | "operator";
 export type AccountNature = "ASSET" | "LIABILITY" | "INCOME" | "EXPENSE";
 export type BalanceType = "DR" | "CR";
+export type CompanyRole =
+  | "OWNER"
+  | "ACCOUNTANT"
+  | "BILLING_OPERATOR"
+  | "VIEWER";
 export type VoucherType =
   | "SALES"
   | "PURCHASE"
@@ -342,6 +347,163 @@ export interface StockSummary {
     is_low_stock: boolean;
   }[];
   total_closing_value: string;
+}
+
+export interface CompanyMember {
+  id: string;
+  company_id: string;
+  user_id: string | null;
+  invited_email: string;
+  role: CompanyRole;
+  status: "ACTIVE" | "INVITED" | "REVOKED";
+  invited_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  company_id: string;
+  user_id: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Warehouse {
+  id: string;
+  company_id: string;
+  name: string;
+  code: string;
+  address: string | null;
+  is_default: boolean;
+  is_active: boolean;
+}
+
+export interface StockTransferInput {
+  transfer_date: string;
+  item_id: string;
+  quantity: string;
+  source_warehouse_id: string;
+  destination_warehouse_id: string;
+  narration?: string | null;
+}
+
+export interface StockTransferResult {
+  voucher_id: string;
+  voucher_number: string;
+  voucher_date: string;
+  item_id: string;
+  source_warehouse_id: string;
+  destination_warehouse_id: string;
+  quantity: string;
+  total_value: string;
+}
+
+export type RecurringFrequency = "WEEKLY" | "MONTHLY" | "QUARTERLY" | "YEARLY";
+export type RecurringStatus = "ACTIVE" | "PAUSED" | "COMPLETED";
+export type RecurringVoucherType = "PAYMENT" | "RECEIPT" | "CONTRA" | "JOURNAL";
+
+export interface RecurringVoucherPayload {
+  voucher_type: RecurringVoucherType;
+  narration?: string | null;
+  entries: {
+    ledger_id: string;
+    debit_amount: string;
+    credit_amount: string;
+  }[];
+}
+
+export interface RecurringTemplate {
+  id: string;
+  company_id: string;
+  name: string;
+  voucher_type: RecurringVoucherType;
+  frequency: RecurringFrequency;
+  start_date: string;
+  next_run_date: string;
+  end_date: string | null;
+  last_run_date: string | null;
+  last_voucher_id: string | null;
+  status: RecurringStatus;
+  payload: RecurringVoucherPayload;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RecurringTemplateCreateInput {
+  name: string;
+  frequency: RecurringFrequency;
+  start_date: string;
+  end_date?: string | null;
+  payload: RecurringVoucherPayload;
+}
+
+export interface RecurringTemplateUpdateInput {
+  name?: string;
+  frequency?: RecurringFrequency;
+  end_date?: string | null;
+  status?: RecurringStatus;
+  payload?: RecurringVoucherPayload;
+}
+
+export interface RecurringRunResult {
+  template: RecurringTemplate;
+  voucher_id: string;
+}
+
+export interface GlobalSearchResult {
+  entity_type: "ledger" | "stock_item" | "voucher" | "sales_document";
+  id: string;
+  title: string;
+  subtitle: string | null;
+  route: string;
+}
+
+export interface EmailOutboxEntry {
+  id: string;
+  to_email: string;
+  subject: string;
+  attachment_type: string | null;
+  attachment_entity_id: string | null;
+  status: "PENDING" | "SENT" | "FAILED";
+  attempts: number;
+  max_attempts: number;
+  last_error: string | null;
+  sent_at: string | null;
+  created_at: string;
+}
+
+export interface StockLayer {
+  id: string;
+  item_id: string;
+  warehouse_id: string;
+  item_name: string;
+  sku: string;
+  source_voucher_id: string | null;
+  received_date: string;
+  initial_qty: string;
+  remaining_qty: string;
+  unit_cost: string;
+  remaining_value: string;
+}
+
+export interface InventoryMovement {
+  id: string;
+  voucher_id: string;
+  voucher_number: string;
+  voucher_date: string;
+  item_id: string;
+  warehouse_id: string;
+  item_name: string;
+  direction: "IN" | "OUT";
+  quantity: string;
+  rate: string;
+  total_value: string;
 }
 
 export interface LedgerStatement {

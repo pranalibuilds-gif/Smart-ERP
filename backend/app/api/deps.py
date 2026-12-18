@@ -11,8 +11,10 @@ from app.core.exceptions import (
     AuthorizationError,
     NotFoundError,
 )
+from app.core.permissions import ROLE_PERMISSIONS
 from app.core.security import decode_access_token
 from app.models.company import Company
+from app.models.membership import CompanyMembership, CompanyRole, MembershipStatus
 from app.models.user import User, UserRole
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -65,6 +67,71 @@ def get_current_company(
     )
     if company is None:
         raise NotFoundError("Company not found")
-    if company.owner_id != current_user.id:
+    membership = _get_active_membership(db, company, current_user)
+    if membership is None and company.owner_id != current_user.id:
         raise AuthorizationError("You do not have access to this company")
     return company
+
+
+def _get_active_membership(
+    db: Session,
+    company: Company,
+    current_user: User,
+) -> CompanyMembership | None:
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.company_id == company.id,
+            CompanyMembership.user_id == current_user.id,
+        )
+    )
+    if membership is None:
+        return None
+    if membership.status != MembershipStatus.ACTIVE:
+        raise AuthorizationError("You do not have access to this company")
+    return membership
+
+
+def require_permission(permission: str):
+    if not any(permission in permissions for permissions in ROLE_PERMISSIONS.values()):
+        raise ValueError(f"Unknown company permission: {permission}")
+
+    def check_permission(
+        company: Company = Depends(get_current_company),
+        current_user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> Company:
+        membership = _get_active_membership(db, company, current_user)
+        role = membership.role if membership is not None else CompanyRole.OWNER
+        if permission not in ROLE_PERMISSIONS[role]:
+            raise AuthorizationError(f"Permission required: {permission}")
+        return company
+
+    return check_permission
+
+
+def require_company_permission(permission: str):
+    if not any(permission in permissions for permissions in ROLE_PERMISSIONS.values()):
+        raise ValueError(f"Unknown company permission: {permission}")
+
+    def check_company_permission(
+        company_id: UUID,
+        current_user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> Company:
+        company = db.scalar(
+            select(Company).where(
+                Company.id == company_id,
+                Company.is_active.is_(True),
+            )
+        )
+        if company is None:
+            raise NotFoundError("Company not found")
+        membership = _get_active_membership(db, company, current_user)
+        if membership is None and company.owner_id != current_user.id:
+            raise AuthorizationError("You do not have access to this company")
+        role = membership.role if membership is not None else CompanyRole.OWNER
+        if permission not in ROLE_PERMISSIONS[role]:
+            raise AuthorizationError(f"Permission required: {permission}")
+        return company
+
+    return check_company_permission

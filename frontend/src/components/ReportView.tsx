@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { api, downloadExcelReport } from "@/lib/api";
+import { api, downloadExcelReport, getStockSummary, listWarehouses } from "@/lib/api";
 import { money, quantity, todayForCompany } from "@/lib/format";
 import type {
   BalanceSheet,
@@ -12,6 +13,7 @@ import type {
   ProfitAndLoss,
   StockSummary,
   TrialBalance,
+  Warehouse,
 } from "@/lib/types";
 import { useAuthCompany } from "@/context/AuthCompanyContext";
 
@@ -47,9 +49,14 @@ const reportLinks: { href: string; label: string }[] = [
 
 export function ReportView({ kind }: { kind: ReportKind }) {
   const { activeCompany } = useAuthCompany();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
   const [asOfDate, setAsOfDate] = useState(() =>
     todayForCompany(activeCompany?.fy_start, activeCompany?.fy_end),
   );
+  const warehouseId = searchParams.get("warehouse_id") ?? "";
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [dateFrom, setDateFrom] = useState(activeCompany?.fy_start ?? "");
   const [ledgerId, setLedgerId] = useState("");
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
@@ -60,21 +67,35 @@ export function ReportView({ kind }: { kind: ReportKind }) {
   const endpoint =
     kind === "ledger-statement"
       ? `/reports/ledgers/${ledgerId}/statement?date_from=${encodeURIComponent(dateFrom)}&as_of_date=${encodeURIComponent(asOfDate)}`
-      : `/reports/${kind}?as_of_date=${encodeURIComponent(asOfDate)}`;
+      : kind === "stock-summary"
+        ? `/reports/${kind}?as_of_date=${encodeURIComponent(asOfDate)}${warehouseId ? `&warehouse_id=${encodeURIComponent(warehouseId)}` : ""}`
+        : `/reports/${kind}?as_of_date=${encodeURIComponent(asOfDate)}`;
 
   const loadReport = useCallback(async () => {
     if (kind === "ledger-statement" && !ledgerId) return;
     setError("");
     setBusy(true);
     try {
-      const payload = await api<ReportData>(endpoint);
+      const payload = kind === "stock-summary"
+        ? await getStockSummary(asOfDate, warehouseId || undefined)
+        : await api<ReportData>(endpoint);
       setReport(payload);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load report.");
     } finally {
       setBusy(false);
     }
-  }, [endpoint, kind, ledgerId]);
+  }, [asOfDate, endpoint, kind, ledgerId, warehouseId]);
+
+  useEffect(() => {
+    if (kind === "stock-summary") {
+      void listWarehouses()
+        .then(setWarehouses)
+        .catch((reason: unknown) => {
+          setError(reason instanceof Error ? reason.message : "Could not load warehouses.");
+        });
+    }
+  }, [kind]);
 
   useEffect(() => {
     if (kind === "ledger-statement") {
@@ -107,7 +128,7 @@ export function ReportView({ kind }: { kind: ReportKind }) {
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : "Could not load report.");
       });
-  }, [asOfDate, dateFrom, endpoint, kind, ledgerId]);
+  }, [asOfDate, dateFrom, endpoint, kind, ledgerId, warehouseId]);
 
   const balanceStatus =
     report && "is_balanced" in report ? report.is_balanced : null;
@@ -145,6 +166,26 @@ export function ReportView({ kind }: { kind: ReportKind }) {
               <option value="">Select ledger</option>
               {ledgers.map((ledger) => (
                 <option key={ledger.id} value={ledger.id}>{ledger.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {kind === "stock-summary" && (
+          <label className="field">
+            <span>Warehouse</span>
+            <select
+              onChange={(event) => {
+                const params = new URLSearchParams(searchParams.toString());
+                if (event.target.value) params.set("warehouse_id", event.target.value);
+                else params.delete("warehouse_id");
+                const query = params.toString();
+                router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+              }}
+              value={warehouseId}
+            >
+              <option value="">All warehouses</option>
+              {warehouses.filter((warehouse) => warehouse.is_active).map((warehouse) => (
+                <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>
               ))}
             </select>
           </label>

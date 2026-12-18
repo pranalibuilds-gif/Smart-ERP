@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_company, get_current_user
+from app.api.deps import get_current_user, require_permission
 from app.core.database import get_db
 from app.models.company import Company
 from app.models.sales_document import (
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/sales-documents", tags=["sales-documents"])
 @router.post("", status_code=201)
 def create_document(
     payload: SalesDocumentCreate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("sales_docs:write")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -46,7 +46,7 @@ def list_documents(
     party_ledger_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("sales_docs:read")),
     db: Session = Depends(get_db),
 ):
     query = select(SalesDocument).where(SalesDocument.company_id == company.id)
@@ -66,7 +66,7 @@ def list_documents(
 @router.get("/{document_id}")
 def get_document(
     document_id: UUID,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("sales_docs:read")),
     db: Session = Depends(get_db),
 ):
     doc = sales_document_service.get_document(db, company, document_id)
@@ -84,7 +84,7 @@ def get_document(
 def update_document(
     document_id: UUID,
     payload: SalesDocumentUpdate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("sales_docs:write")),
     db: Session = Depends(get_db),
 ):
     return sales_document_service.update_draft(db, company, document_id, payload)
@@ -94,7 +94,7 @@ def update_document(
 def transition_status(
     document_id: UUID,
     payload: StatusUpdate,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("sales_docs:write")),
     db: Session = Depends(get_db),
 ):
     return sales_document_service.transition_status(db, company, document_id, payload.status)
@@ -104,7 +104,7 @@ def transition_status(
 def convert_document(
     document_id: UUID,
     payload: ConversionRequest,
-    company: Company = Depends(get_current_company),
+    company: Company = Depends(require_permission("sales_docs:write")),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

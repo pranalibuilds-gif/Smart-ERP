@@ -18,6 +18,7 @@ from app.models.inventory import (
     StockItem,
     StockLayer,
     Unit,
+    Warehouse,
 )
 from app.models.voucher import (
     SupplyType,
@@ -150,9 +151,12 @@ def _ledger_balances(
 
 
 def _opening_stock_by_item(
-    db: Session, company: Company, as_of: date
+    db: Session,
+    company: Company,
+    as_of: date,
+    warehouse_id: UUID | None = None,
 ) -> dict[UUID, tuple[Decimal, Decimal]]:
-    rows = db.execute(
+    query = (
         select(
             StockLayer.item_id,
             func.sum(StockLayer.initial_qty),
@@ -165,6 +169,9 @@ def _opening_stock_by_item(
         )
         .group_by(StockLayer.item_id)
     )
+    if warehouse_id is not None:
+        query = query.where(StockLayer.warehouse_id == warehouse_id)
+    rows = db.execute(query)
     return {
         item_id: (_money(quantity), _money(value))
         for item_id, quantity, value in rows
@@ -172,7 +179,10 @@ def _opening_stock_by_item(
 
 
 def _stock_closing_by_item(
-    db: Session, company: Company, as_of: date
+    db: Session,
+    company: Company,
+    as_of: date,
+    warehouse_id: UUID | None = None,
 ) -> dict[UUID, tuple[Decimal, Decimal]]:
     consumed = (
         select(
@@ -225,7 +235,7 @@ def _stock_closing_by_item(
         - func.coalesce(consumed.c.quantity, ZERO)
         + func.coalesce(restored.c.quantity, ZERO)
     )
-    rows = db.execute(
+    query = (
         select(
             StockLayer.item_id,
             func.sum(remaining),
@@ -239,6 +249,9 @@ def _stock_closing_by_item(
         )
         .group_by(StockLayer.item_id)
     )
+    if warehouse_id is not None:
+        query = query.where(StockLayer.warehouse_id == warehouse_id)
+    rows = db.execute(query)
     return {
         item_id: (_money(quantity), _money(value))
         for item_id, quantity, value in rows
@@ -497,12 +510,23 @@ def get_balance_sheet(
 
 
 def get_stock_summary(
-    db: Session, company: Company, as_of_date: date | None = None
+    db: Session,
+    company: Company,
+    as_of_date: date | None = None,
+    warehouse_id: UUID | None = None,
 ) -> StockSummaryResponse:
     as_of = _as_of_date(company, as_of_date)
-    opening = _opening_stock_by_item(db, company, as_of)
-    closing = _stock_closing_by_item(db, company, as_of)
-    movements = db.execute(
+    if warehouse_id is not None and db.scalar(
+        select(Warehouse.id).where(
+            Warehouse.id == warehouse_id,
+            Warehouse.company_id == company.id,
+            Warehouse.is_active.is_(True),
+        )
+    ) is None:
+        raise NotFoundError("Active warehouse not found in this company")
+    opening = _opening_stock_by_item(db, company, as_of, warehouse_id)
+    closing = _stock_closing_by_item(db, company, as_of, warehouse_id)
+    movement_query = (
         select(
             InventoryTransaction.item_id,
             InventoryTransaction.direction,
@@ -518,6 +542,11 @@ def get_stock_summary(
         )
         .group_by(InventoryTransaction.item_id, InventoryTransaction.direction)
     )
+    if warehouse_id is not None:
+        movement_query = movement_query.where(
+            InventoryTransaction.warehouse_id == warehouse_id
+        )
+    movements = db.execute(movement_query)
     movements_by_item: dict[
         UUID, dict[StockDirection, tuple[Decimal, Decimal]]
     ] = defaultdict(dict)

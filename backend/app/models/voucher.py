@@ -31,6 +31,7 @@ class VoucherType(str, enum.Enum):
     JOURNAL = "JOURNAL"
     CREDIT_NOTE = "CREDIT_NOTE"
     DEBIT_NOTE = "DEBIT_NOTE"
+    STOCK_TRANSFER = "STOCK_TRANSFER"
 
 
 class SupplyType(str, enum.Enum):
@@ -140,6 +141,12 @@ class VoucherItemLine(TimestampMixin, Base):
     item_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("stock_items.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    warehouse_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("warehouses.id", ondelete="RESTRICT"),
+        index=True,
         nullable=False,
     )
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
